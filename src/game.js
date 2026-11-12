@@ -1232,14 +1232,11 @@ window.Native.ready(function () {
     return true;
   }
 
-  function tryVacuum(b) {
-    if (b.fixed || b.sock || b.base || b.capped) {
-      toast(b.base ? 'Takı kutusu vakumlanamaz.' : 'Vakum bu eşyada çalışmaz.', 2200, 'warn'); sfx.deny(); wiggle(b.id); return;
-    }
-    const s = E.shrinkInfo(b);
-    if (!s) { toast('Bu eşya zaten en küçük boyutta.', 2200, 'warn'); sfx.deny(); return; }
+  /* the three boosters below go through useBooster (ECONOMY): board rule → stock → spend + this effect, in one pass */
+  function tryVacuum(b) { useBooster('vac', b, s => vacuumBlock(b, s)); }
+  function vacuumBlock(b, s) {
     pushUndo();
-    useBoost('vac'); G.mode = 'idle';
+    G.mode = 'idle';
     const oldW = b.w, oldH = b.h, oldC = blockCenter(b);
     b.w = s.w; b.h = s.h;
     if (b.soft) b.compressed = true;
@@ -1262,13 +1259,13 @@ window.Native.ready(function () {
 
   function doShake(dirName) {
     el.shakePick.hidden = true;
-    const vec = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dirName];
-    const trial = { W: G.st.W, H: G.st.H, gates: G.st.gates, blocks: E.cloneBlocks(G.st.blocks) };
-    if (!E.pressAll(trial, vec)) { toast('Bu yönde kapanacak boşluk yok. Booster harcanmadı.', 2400, 'warn'); sfx.deny(); G.mode = 'idle'; updateHUD(); return; }
+    if (!useBooster('shake', dirName, plan => shakeBoard(plan.vec, plan.blocks))) { G.mode = 'idle'; updateHUD(); }
+  }
+  function shakeBoard(vec, pressed) {
     pushUndo();
     const before = new Map(G.st.blocks.map(b => [b.id, { x: b.x, y: b.y }]));
-    G.st.blocks = trial.blocks;
-    useBoost('shake'); G.moves++; G.mode = 'idle';
+    G.st.blocks = pressed;
+    G.moves++; G.mode = 'idle';
     updateHUD();
     lock(); sfx.rattle(); haptic([15, 30, 15, 30, 15]);
     const tl = gsap.timeline({ onComplete: () => { unlock(); afterAction(); } });
@@ -1289,16 +1286,9 @@ window.Native.ready(function () {
     }
   }
 
-  function doUndo() {
-    if (G.busy || G.won) return;
-    if (!G.undo.length) { toast('Geri alınacak hamle yok.', 2000, 'warn'); sfx.deny(); return; }
-    if (boostLeft('undo') <= 0) { offerBoost('undo'); return; }
-    useBoost('undo');
-    undoMove();
-  }
-  /* source 'ad': a rewarded ad paid for this one, so no booster is spent */
-  function undoMove(source) {
-    if (source) { PJA.booster('undo', source); G.boostersUsed++; }
+  /* paidBy 'ad': a rewarded ad paid for this one, so no booster is spent */
+  function doUndo(paidBy) { return useBooster('undo', null, restoreLast, paidBy); }
+  function restoreLast() {
     const snap = G.undo.pop();
     G.st.blocks = E.cloneBlocks(snap.blocks); G.queue = snap.queue.slice(); G.nextId = snap.nextId; G.moves = snap.moves;
     G.mode = 'idle'; G.selected = false;
@@ -1898,15 +1888,99 @@ window.Native.ready(function () {
   function totalStars() { let t = 0; for (const k in save.stars) if (+k <= MAX_LEVEL) t += save.stars[k]; return t; }
   function chestState() { const t = totalStars(), into = t - save.chests * CHEST_EVERY; return { into: Math.max(0, into), ready: into >= CHEST_EVERY }; }
 
-  /* boosters: the level's own allowance first, then spare ones bought in the market */
-  const boostLeft = k => G.boost[k] + (save.extras[k] || 0);
-  function useBoost(k) {
-    PJA.booster(k, G.boost[k] > 0 ? 'free' : 'owned');
-    if (G.boost[k] > 0) G.boost[k]--;
-    else if (save.extras[k] > 0) { save.extras[k]--; persist(); }
-    G.boostersUsed++;
-    if (k !== 'undo') G.powerUsed++;
+  /* ======================================================================
+     ECONOMY — coins and boosters change only in this section, one transaction at a time.
+     Using a booster is three steps, and the third cannot be split:
+       1. canUse(k, arg)     does the board allow it right now?           pure
+       2. stockOf(k)         is there one to spend, and from where?       pure
+       3. useBooster(k, …)   asks 1 and 2 again, then spends exactly one and applies the effect in one synchronous pass
+     Analytics, sounds and ads hear about a transaction only after it is written; if they fail, it stays written.
+     ====================================================================== */
+  const BUY_COOLDOWN_MS = 350, CHEST_COINS = 60;
+  let txOpen = null;                    // the transaction lock: what is in flight (a rewarded ad holds it until it closes)
+  const txLast = {};
+  function transact(name, fn, cooldownMs) {
+    const now = performance.now();
+    if (txOpen || (cooldownMs && now - (txLast[name] || -Infinity) < cooldownMs)) return false;
+    txOpen = name;
+    try { const done = fn(); if (done) txLast[name] = now; return done; } finally { txOpen = null; }
   }
+  const tell = fn => { try { fn(); } catch (e) { console.warn('[economy] reporting failed', e); } };
+
+  /* the level's own allowance is spent first, then the spares from the market, chests and ads */
+  const boostLeft = k => G.boost[k] + (save.extras[k] || 0);
+  const stockOf = k => (G.boost[k] > 0 ? 'free' : save.extras[k] > 0 ? 'owned' : null);
+  const vacuumable = b => !b.fixed && !b.sock && !b.base && !b.capped && b.w * b.h > 1;
+  /* 1. board rules. arg is the block to vacuum or the direction to shake; without it: "can this booster be armed at all?" */
+  const BOARD_RULE = {
+    undo: () => (G.undo.length ? { ok: true } : { ok: false, why: 'Geri alınacak hamle yok.', ms: 2000 }),
+    vac(b) {
+      if (!b) return G.st.blocks.some(vacuumable) ? { ok: true } : { ok: false, why: 'İçeride vakumlanacak eşya yok.' };
+      if (b.fixed || b.sock || b.base || b.capped) return { ok: false, why: b.base ? 'Takı kutusu vakumlanamaz.' : 'Vakum bu eşyada çalışmaz.', wiggle: b.id };
+      const plan = E.shrinkInfo(b);
+      return plan ? { ok: true, plan } : { ok: false, why: 'Bu eşya zaten en küçük boyutta.' };
+    },
+    shake(dirName) {
+      if (!dirName) return { ok: true };
+      const vec = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dirName];
+      const trial = { W: G.st.W, H: G.st.H, gates: G.st.gates, blocks: E.cloneBlocks(G.st.blocks) };
+      return E.pressAll(trial, vec) ? { ok: true, plan: { vec, blocks: trial.blocks } } : { ok: false, why: 'Bu yönde kapanacak boşluk yok. Booster harcanmadı.', ms: 2400 };
+    }
+  };
+  function canUse(k, arg) {
+    if (G.screen !== 'play' || G.busy || G.won) return { ok: false };   // the board is moving or closed: nothing to say
+    return BOARD_RULE[k](arg);
+  }
+  function refuse(can) {
+    if (can.why) { toast(can.why, can.ms || 2200, 'warn'); sfx.deny(); }
+    if (can.wiggle != null) wiggle(can.wiggle);
+  }
+  /* steps 1 and 2 for a booster that needs a target first (vacuum: a block, shake: a direction); nothing is spent yet */
+  function armBooster(k) {
+    const can = canUse(k);
+    if (!can.ok) { refuse(can); return false; }
+    if (!stockOf(k)) { offerBoost(k); return false; }
+    return true;
+  }
+  /* 3. paidBy 'ad': a rewarded ad paid for this use, so the stock is left alone */
+  function useBooster(k, arg, apply, paidBy) {
+    return transact('use:' + k, () => {
+      const can = canUse(k, arg);
+      if (!can.ok) { refuse(can); return false; }
+      const from = paidBy || stockOf(k);
+      if (!from) { offerBoost(k); return false; }
+      if (from === 'free') G.boost[k]--; else if (from === 'owned') { save.extras[k]--; persist(); }
+      G.boostersUsed++; if (k !== 'undo') G.powerUsed++;
+      apply(can.plan);
+      tell(() => PJA.booster(k, from));
+      return true;
+    });
+  }
+  function buyBoost(k) {
+    return transact('buy:' + k, () => {
+      const price = PRICES[k];
+      if (save.coins < price) { sfx.deny(); return false; }
+      save.coins -= price; save.extras[k]++; persist();
+      tell(() => PJA.buy(k, price, G.screen)); sfx.coin();
+      return true;
+    }, BUY_COOLDOWN_MS);   // an accidental double tap is one purchase
+  }
+  /* a spare booster that was not bought: a rewarded ad */
+  function grantBoost(k) { return transact('grant:' + k, () => { save.extras[k]++; persist(); return true; }); }
+  function payChest(k) { return transact('chest', () => { save.chests++; save.coins += CHEST_COINS; save.extras[k]++; persist(); return true; }); }
+  /* a finished level pays once for the first clear, afterwards only for new stars */
+  function payLevel(n, stars, moves) {
+    const prev = save.stars[n] || 0, first = !(n in save.stars);
+    const coins = first ? 10 + 5 * stars : 5 * Math.max(0, stars - prev);
+    save.stars[n] = Math.max(prev, stars);
+    save.best[n] = Math.min(save.best[n] || 1e9, moves);
+    save.coins += coins;
+    save.unlocked = Math.max(save.unlocked, n + 1);
+    persist();
+    return { coins, prev, first };
+  }
+  function resetSave() { Object.assign(save, { stars: {}, best: {}, coins: 50, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 1 }); persist(); }
+
   let buyKind = null, buyNote = '';
   function offerBoost(k) {
     buyKind = k; buyNote = ''; adOffered.delete('booster_' + k);
@@ -1927,7 +2001,6 @@ window.Native.ready(function () {
   /* ---------- rewarded ads: a button is drawn only while Ads.canOffer() allows it, the reward is given only on rewarded:true ---------- */
   const AD_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="4" fill="#fff" stroke="#18213D" stroke-width="2"/><path d="M10 8.6v6.8l5.6-3.4z" fill="#7B55F0" stroke="#18213D" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   const adOffered = new Set();   // placements already reported as ad_offer for the overlay that is open
-  let adBusy = false;
   function adButton(btn, placement, show, label) {
     btn.hidden = !show;
     if (!show) return;
@@ -1937,22 +2010,15 @@ window.Native.ready(function () {
   function refreshAdOffers() { if (!el.buyOv.hidden && buyKind) renderBuy(); if (!el.failOv.hidden) renderFail(); }
   Ads.onChange(refreshAdOffers);
   function watchAd(placement, onReward, onNoReward) {
-    if (adBusy) return;
-    adBusy = true;
+    if (txOpen) return;
+    txOpen = 'ad:' + placement;        // held until the ad closes: nothing can be bought, spent or granted under it
     pauseClock(); sfx.suspend();
     Ads.showRewarded(placement).then(r => {
-      adBusy = false; sfx.resume();
+      txOpen = null; sfx.resume();
       if (pauseOv.hidden && el.helpOv.hidden) resumeClock();
-      if (r.rewarded) onReward();
+      if (r.rewarded) onReward();      // same tick as the release: the reward is the next transaction
       else onNoReward(r.reason === 'dismissed' ? 'Reklam bitmeden kapandı, bu yüzden ödül verilmedi.' : 'Reklam şu an açılamadı. Biraz sonra yeniden dene.');
     });
-  }
-  function buyBoost(k) {
-    const price = PRICES[k];
-    if (save.coins < price) { sfx.deny(); return false; }
-    save.coins -= price; save.extras[k] = (save.extras[k] || 0) + 1; persist();
-    PJA.buy(k, price, G.screen);
-    sfx.coin(); return true;
   }
 
   /* ---------- icons ---------- */
@@ -2209,11 +2275,11 @@ window.Native.ready(function () {
     const ch = chestState();
     if (!ch.ready) { toast(`Sandık ${CHEST_EVERY} yıldızda açılır. ${CHEST_EVERY - ch.into} yıldız kaldı.`); sfx.deny(); return; }
     const before = save.coins, k = ['undo', 'vac', 'shake'][save.chests % 3];
-    save.chests++; save.coins += 60; save.extras[k]++; persist();
-    PJA.chest({ chest_no: save.chests, kind: k, stars: totalStars() });
+    if (!payChest(k)) return;
+    tell(() => PJA.chest({ chest_no: save.chests, kind: k, stars: totalStars() }));
     sfx.win(); haptic(30);
     if (!REDUCED) gsap.fromTo(el.btnChest, { scale: 1 }, { scale: 1.25, duration: 0.15, yoyo: true, repeat: 1, ease: 'power2.out' });
-    toast(`Yıldız sandığı açıldı: +60 jeton ve +1 ${BOOST_NAME[k]}.`, 3200);
+    toast(`Yıldız sandığı açıldı: +${CHEST_COINS} jeton ve +1 ${BOOST_NAME[k]}.`, 3200);
     updateHome(before);
   }
 
@@ -2230,14 +2296,8 @@ window.Native.ready(function () {
       { ok: G.moves <= target, text: `En fazla ${target} hamle`, val: `${G.moves} hamle` }
     ];
     const stars = goals.filter(g => g.ok).length;
-    const prev = save.stars[n] || 0, first = !(n in save.stars);
-    const coins = first ? 10 + 5 * stars : 5 * Math.max(0, stars - prev);
     const coinsBefore = save.coins;
-    save.stars[n] = Math.max(prev, stars);
-    save.best[n] = Math.min(save.best[n] || 1e9, G.moves);
-    save.coins += coins;
-    save.unlocked = Math.max(save.unlocked, n + 1);
-    persist();
+    const { coins, prev, first } = payLevel(n, stars, G.moves);
     store.set('pj-level', String(save.unlocked - 1));
     const secs = G.t0 ? (performance.now() - G.t0) / 1000 : 0;
     PJA.levelWin({ stars, coins, first_clear: first, par_moves: target, clock_sec: Math.round(secs) });
@@ -2391,16 +2451,15 @@ window.Native.ready(function () {
     if (G.busy || G.won) return;
     stopTut(true); cancelLane();
     if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); toast('Vakum iptal edildi.'); return; }
-    if (boostLeft('vac') <= 0) { offerBoost('vac'); return; }
-    if (!G.st.blocks.some(b => !b.fixed && !b.sock && !b.base && !b.capped && b.w * b.h > 1)) { toast('İçeride vakumlanacak eşya yok.', 2200, 'warn'); sfx.deny(); return; }
+    if (!armBooster('vac')) return;
     G.mode = 'vacuum'; G.selected = false; closeFail(); updateHUD(); renderQueue();
     toast('Vakum hazır: küçültmek istediğin eşyaya dokun.', 2600); sfx.pop();
   });
   el.bShake.addEventListener('click', () => {
     sfx.unlock();
     if (G.busy || G.won) return;
-    if (boostLeft('shake') <= 0) { offerBoost('shake'); return; }
     stopTut(true); cancelLane();
+    if (!armBooster('shake')) return;
     G.mode = 'idle'; closeFail(); updateHUD();
     el.shakePick.hidden = false; sfx.pop();
     const first = el.shakePick.querySelector('button[data-dir]'); if (first) first.focus({ preventScroll: true });
@@ -2465,7 +2524,7 @@ window.Native.ready(function () {
   $('#setReset').addEventListener('click', e => {
     const b = e.currentTarget;
     if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Emin misin? Tekrar dokun: yıldızlar ve jetonlar silinir'; return; }
-    Object.assign(save, { stars: {}, best: {}, coins: 50, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 1 }); persist(); resetTuts();
+    resetSave(); resetTuts();
     store.set('pj-level', '0');
     el.settingsOv.hidden = true; heroTagFor = 0; showHome('home'); toast('İlerleme sıfırlandı.');
   });
@@ -2476,14 +2535,14 @@ window.Native.ready(function () {
   $('#buyAd').addEventListener('click', () => {
     const k = buyKind; if (!k) return;
     watchAd('booster_' + k, () => {
-      save.extras[k] = (save.extras[k] || 0) + 1; persist();
+      grantBoost(k);
       el.buyOv.hidden = true; updateHUD(); refreshAdOffers(); sfx.coin();
       toast(`+1 ${BOOST_NAME[k]} kazandın. Kullanmak için tekrar dokun.`);
     }, note => { buyNote = note; renderBuy(); });
   });
   $('#fAd').addEventListener('click', () => {
     if (G.adUndo) return;
-    watchAd('fail_undo', () => { G.adUndo = true; undoMove('ad'); }, note => { failNote = note; renderFail(); });
+    watchAd('fail_undo', () => { if (doUndo('ad')) G.adUndo = true; }, note => { failNote = note; renderFail(); });
   });
   $('#buyNo').addEventListener('click', () => { el.buyOv.hidden = true; });
   el.buyOv.addEventListener('click', e => { if (e.target === el.buyOv) el.buyOv.hidden = true; });

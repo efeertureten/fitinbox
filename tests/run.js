@@ -884,6 +884,138 @@ async function runEngine(engine) {
   await p.screenshot({ path: path.join(out, 'reklam-fail-se.png') });
   await clean(p, '375×667 reklam ekranlarında'); await ctx.close();
 
+  /* ---------- economy: one transaction at a time ---------- */
+  const BANK = { stars: {}, best: {}, coins: 200, extras: { undo: 1, vac: 1, shake: 1 }, chests: 0, unlocked: 12 };
+  const eco = page => page.evaluate(() => ({ coins: __pj.save().coins, extras: Object.assign({}, __pj.save().extras), boost: Object.assign({}, __pj.G.boost),
+    undo: __pj.G.undo.length, moves: __pj.G.moves, used: __pj.G.boostersUsed, mode: __pj.G.mode, busy: __pj.G.busy }));
+  const uses = page => page.evaluate(() => PJA.events().filter(e => e.name === 'booster_use').map(e => e.props.kind + ':' + e.props.source));
+  const storedExtras = page => page.evaluate(() => JSON.parse(window.__native.prefs.get('pj-save-v1') || '{"extras":{}}').extras);
+
+  section('[E1] Ekonomi: booster kullanımı üç adım (tahta, stok, harca + uygula)');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(BANK) });
+  await p.evaluate(() => { __pj.enterPlay(6); });
+  await fewMoves(p);
+  let a = await eco(p);
+  await p.tap('#bUndo'); await sleep(250);
+  let b2 = await eco(p);
+  check('Geri Al: önce bölüm hakkından tam 1 düşüyor, hamle geri geliyor', b2.boost.undo === a.boost.undo - 1 && b2.extras.undo === 1 && b2.undo === a.undo - 1 && b2.used === a.used + 1, { a, b2 });
+  await outOf(p, 'undo');
+  await p.tap('#bUndo'); await sleep(250);
+  a = await eco(p);
+  check('bölüm hakkı bitince yedekten tam 1 düşüyor ve kaydediliyor', a.extras.undo === 0 && a.undo === b2.undo - 1 && (await storedExtras(p)).undo === 0, { a, stored: await storedExtras(p) });
+  s = await uses(p);
+  check('olay kaynağı doğru: önce free, sonra owned', s.join(',') === 'undo:free,undo:owned', s);
+  await p.tap('#bUndo', { force: true }); await sleep(250);   // aria-disabled with no move to undo, but still tappable
+  s = Object.assign(await shown(p, ['#buyOv']), { toast: await p.textContent('#guideText') });
+  check('geri alınacak hamle yokken satın alma teklif edilmiyor (önce tahta, sonra stok)', s['#buyOv'] === false && /Geri alınacak hamle yok/.test(s.toast), s);
+  await fewMoves(p);
+  await outOf(p, 'undo');
+  a = await eco(p);
+  await p.tap('#bUndo'); await sleep(250);
+  b2 = Object.assign(await eco(p), await shown(p, ['#buyOv']));
+  check('stok yokken etki uygulanmıyor, satın alma kartı açılıyor', b2['#buyOv'] === true && b2.undo === a.undo && b2.moves === a.moves && b2.used === a.used && b2.coins === 200, { a, b2 });
+  await p.tap('#buyOk'); await sleep(250);
+  b2 = Object.assign(await eco(p), await shown(p, ['#buyOv']));
+  check('jetonla alım: tam 30 jeton, tam +1 yedek, hamle henüz geri alınmadı', b2.coins === 170 && b2.extras.undo === 1 && b2.undo === a.undo && b2['#buyOv'] === false, b2);
+  await p.evaluate(() => { window.__realBooster = PJA.booster; PJA.booster = () => { throw new Error('analytics down'); }; });
+  await p.tap('#bUndo'); await sleep(250);
+  a = await eco(p);
+  await p.evaluate(() => { PJA.booster = window.__realBooster; });
+  check('analitik hata verse de stok ve etki birlikte: 1 yedek gitti, 1 hamle geri alındı', a.extras.undo === 0 && a.undo === b2.undo - 1 && p.errs.filter(e => e.startsWith('pageerror')).length === 0, { a, errs: p.errs });
+
+  section('[E2] Ekonomi: çift harcama yok');
+  await p.tap('#btnRestart'); await sleep(300);
+  await playReady(p); await sleep(200);
+  const dir = await p.evaluate(() => {
+    const E = __pj.E, st = __pj.G.st;
+    for (const [name, vec] of Object.entries({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] })) {
+      if (E.pressAll({ W: st.W, H: st.H, gates: st.gates, blocks: E.cloneBlocks(st.blocks) }, vec)) return name;
+    }
+    return null;
+  });
+  if (!dir) note('bu tahtada silkelenecek yön yok: Silkele çift harcama kontrolü ATLANDI');
+  else {
+    a = await eco(p);
+    await p.tap('#bShake'); await sleep(250);
+    await p.evaluate(d => { const btn = document.querySelector(`#shakePick button[data-dir=${d}]`); btn.click(); btn.click(); btn.click(); }, dir);
+    await sleep(100);
+    b2 = await eco(p);
+    check('Silkele yönüne üç kez basınca tek kullanım', b2.boost.shake === a.boost.shake - 1 && b2.extras.shake === a.extras.shake && b2.moves === a.moves + 1 && b2.used === a.used + 1 && b2.busy > 0, { a, b2 });
+    await p.evaluate(() => { document.getElementById('bUndo').click(); });
+    check('animasyon sürerken başka booster çalışmıyor', (await eco(p)).undo === b2.undo && (await eco(p)).boost.undo === b2.boost.undo);
+    await playReady(p); await sleep(200);
+  }
+  const target = await p.evaluate(() => {
+    const blk = __pj.G.st.blocks.find(x => !x.fixed && !x.sock && !x.base && !x.capped && x.w * x.h > 1 && __pj.E.shrinkInfo(x));
+    return blk ? { id: blk.id, cells: blk.w * blk.h, at: __pj.screenOf(blk.x + blk.w / 2, blk.y + blk.h / 2, 0.3) } : null;
+  });
+  check('vakumlanacak eşya bulundu', !!target, target);
+  if (target) {
+    a = await eco(p);
+    await p.tap('#bVac'); await sleep(250);
+    check('Vakum hazır moda geçti, henüz bir şey harcanmadı', (await eco(p)).mode === 'vacuum' && (await eco(p)).boost.vac === a.boost.vac);
+    await p.mouse.click(target.at.x, target.at.y); await sleep(350);
+    b2 = Object.assign(await eco(p), await p.evaluate(id => { const blk = __pj.E.blockById(__pj.G.st, id); return { cells: blk.w * blk.h, socks: __pj.G.queue.filter(q => q.type === 'sock').length }; }, target.id));
+    check('Vakum: eşyaya dokununca tam 1 hak gitti, eşya küçüldü, joker geldi', b2.boost.vac === a.boost.vac - 1 && b2.cells < target.cells && b2.socks >= 1 && b2.moves === a.moves + 1 && b2.mode === 'idle', { a, b2 });
+    await p.mouse.click(target.at.x, target.at.y); await sleep(300);
+    check('aynı eşyaya tekrar dokunmak ikinci kez harcamıyor', (await eco(p)).boost.vac === b2.boost.vac && (await eco(p)).extras.vac === b2.extras.vac);
+  }
+  await clean(p, 'booster oturumunda'); await ctx.close();
+
+  section('[E3] Ekonomi: market, sandık, bölüm ödülü');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(Object.assign({}, BANK, { coins: 500, stars: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3 } })) });
+  await p.tap('.tab[data-tab=shop]'); await sleep(250);
+  await p.evaluate(() => { const tap = k => document.querySelector(`#shopList [data-buy=${k}]`).click(); tap('undo'); tap('undo'); });
+  a = await p.evaluate(() => ({ coins: __pj.save().coins, extras: Object.assign({}, __pj.save().extras) }));
+  check('markette aynı ürüne çift dokunuş tek alım', a.coins === 470 && a.extras.undo === 2, a);
+  await sleep(450);
+  await p.evaluate(() => { const tap = k => document.querySelector(`#shopList [data-buy=${k}]`).click(); tap('undo'); tap('vac'); });
+  a = await p.evaluate(() => ({ coins: __pj.save().coins, extras: Object.assign({}, __pj.save().extras), shop: document.getElementById('shopCoins').textContent.trim() }));
+  check('aradan sonra yeniden alınabiliyor, farklı ürün hemen alınabiliyor', a.coins === 470 - 30 - 60 && a.extras.undo === 3 && a.extras.vac === 2 && a.shop === '380', a);
+  await sleep(80);
+  s = await storedExtras(p);
+  check('alımlar kaydedildi', s.undo === 3 && s.vac === 2, s);
+  await p.tap('.tab[data-tab=home]'); await sleep(250);
+  await p.tap('#btnChest'); await sleep(300);
+  a = await p.evaluate(() => ({ coins: __pj.save().coins, extras: Object.assign({}, __pj.save().extras), chests: __pj.save().chests }));
+  check('15 yıldız sandığı: +60 jeton ve +1 booster, bir kez', a.coins === 440 && a.extras.undo === 4 && a.chests === 1, a);
+  await p.tap('#btnChest'); await sleep(300);
+  check('hazır olmayan sandık bir şey vermiyor', (await p.evaluate(() => __pj.save().coins)) === 440 && (await p.evaluate(() => __pj.save().chests)) === 1);
+  await autoWin(p, 6);
+  a = await p.evaluate(() => ({ coins: __pj.save().coins, stars: __pj.save().stars[7] }));
+  check('ilk bitirme ödülü: 10 + 5 × yıldız', a.coins === 440 + 10 + 5 * a.stars && a.stars >= 1, a);
+  await p.tap('#resTitle'); await sleep(300);
+  if ((await p.evaluate(() => __pj.G.screen)) === 'result') { await p.tap('#resTitle'); await sleep(300); }
+  await autoWin(p, 6);
+  b2 = await p.evaluate(() => ({ coins: __pj.save().coins, stars: __pj.save().stars[7] }));
+  check('aynı yıldızla tekrar bitirmek jeton vermiyor', b2.coins === a.coins && b2.stars === a.stars, { a, b2 });
+  await clean(p, 'market oturumunda'); await ctx.close();
+
+  section('[E4] Ekonomi: reklam açıkken başka işlem yok');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(BROKE) });
+  await sleep(1200);
+  await p.evaluate(() => { __pj.enterPlay(6); });
+  await playReady(p); await sleep(300);
+  await outOf(p, 'shake');
+  await p.tap('#bShake'); await sleep(250);
+  await p.tap('#buyAd'); await sleep(150);
+  s = await p.evaluate(() => {
+    __pj.save().coins = 500;                                   // even if the coins appeared mid-ad
+    const ok = document.getElementById('buyOk'); ok.disabled = false; ok.click(); ok.click();
+    return { showing: Ads.state().showing, coins: __pj.save().coins, shake: __pj.save().extras.shake };
+  });
+  check('reklam sürerken jetonla alım işlenmiyor', s.showing === 'rewarded' && s.coins === 500 && s.shake === 0, s);
+  await p.evaluate(() => window.__native.ads.close('earn')); await sleep(300);
+  s = await p.evaluate(() => ({ coins: __pj.save().coins, shake: __pj.save().extras.shake }));
+  check('reklam bitince yalnızca reklam ödülü: tam +1, jeton aynı', s.coins === 500 && s.shake === 1, s);
+  await p.tap('#bShake'); await sleep(250);
+  s = await shown(p, ['#buyOv', '#shakePick']);
+  check('kilit bırakıldı: kazanılan booster kullanılabiliyor', s['#buyOv'] === false && s['#shakePick'] === true, s);
+  await clean(p, 'kilit oturumunda'); await ctx.close();
+
   section('[12] İnternet');
   check('uygulama hiçbir dış adrese istek yapmadı', externals.length === 0, externals.slice(0, 5));
 
