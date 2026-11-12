@@ -24,17 +24,17 @@ Bavuldaki eşyalar bu tasarımlara göre Three.js'te modellenir; kuyruk tepsisin
 - **Kapıya dokun** ya da sıradaki tepsiyi kapıya sürükle. Kapı tek şeritliyse eşya hemen girer.
 - **Geniş kapılar:** Eşyanın girebileceği birden fazla şerit varsa dokunduğunda eşya girmez. Kapı ağzında hayaleti, gideceği yer ve şerit noktaları belirir. Parmağını kapı boyunca kaydırıp bırakınca ya da aynı şeride tekrar dokununca eşya girer. Başka bir şeride dokunmak seçimi oraya taşır, kapı dışına dokunmak iptal eder.
 - **Kuyruk:** Bant yatayda kaydırılabilir ve kuyruğun tamamını sırayla gösterir. Sol üstteki **Kuyruk N** düğmesi bütün sırayı eşya adı ve boyutuyla bir listede açar.
-- **El ipuçları:** 1, 4, 21, 36 ve 61. bölümlerde yeni bir mekanik açılınca bavulun üstünde yarı saydam bir el kısa bir gösterim yapar: kapıya dokunup şerit seçme (1), eşya kaydırma (4), oklu eşyanın yalnızca ok yönünde kayması (21), havlunun duvara itilip büzüşmesi (36) ve şeffaf kapağın takı kutusuna oturması (61). Oyuncu herhangi bir yere dokununca el kaybolur ve 6 saniye hareketsizlikten sonra geri gelir. Gösterilen hamle bir kez yapılınca bir daha çıkmaz. Yardım ekranındaki "El ipuçlarını yeniden göster" düğmesi hepsini sıfırlar.
+- **El ipuçları:** 1, 2, 4, 21, 36 ve 61. bölümlerde yeni bir mekanik açılınca bavulun üstünde yarı saydam bir el kısa bir gösterim yapar: kapıya dokunup şerit seçme (1), eşya kaydırma (2 ve 4), oklu eşyanın yalnızca ok yönünde kayması (21), havlunun duvara itilip büzüşmesi (36) ve şeffaf kapağın takı kutusuna oturması (61). Oyuncu herhangi bir yere dokununca el kaybolur ve 6 saniye hareketsizlikten sonra geri gelir. Gösterilen hamle bir kez yapılınca bir daha çıkmaz. Yardım ekranındaki "El ipuçlarını yeniden göster" düğmesi hepsini sıfırlar.
 
 ### Ana sayfa, yıldızlar ve jetonlar
 
 - Oyun **ana sayfada** açılır: sıradaki bavul 3D olarak döner platformda durur, etiketinde bölüm numarası yazar. **Bölüm N** düğmesi sıradaki bölümü başlatır. Oyun içindeki ev düğmesi ana sayfaya döner.
-- Alt menü: **Market** (jetonla yedek booster), **Ana Sayfa**, **Bölümler** (100 bölümün faz faz haritası, kazanılan yıldızlar, açık bölümler tekrar oynanabilir).
+- Alt menü: **Market** (jetonla yedek booster; uygulamada ayrıca jeton paketleri ve Reklamsız oyna), **Ana Sayfa**, **Bölümler** (100 bölümün faz faz haritası, kazanılan yıldızlar, açık bölümler tekrar oynanabilir).
 - Bavul kapanınca **yıldız ekranı** gelir. Her hedef bir yıldız: bavulu kapat, Vakum ve Silkele kullanma, en fazla `ceil(çözüm adımı × 1,1) + 1` hamle. Ekranda süre, doluluk ve kazanılan jeton görünür. Ekrana dokunmak ana sayfaya döner.
 - Jeton: bir bölümü ilk bitirişte 10 + yıldız başına 5. Tekrar oynayınca sadece yeni kazanılan yıldız başına 5.
 - **Yıldız sandığı:** her 15 yıldızda açılır, 60 jeton ve sırayla bir yedek booster verir.
 - Booster bitince düğmesinde **+** görünür. Dokununca jetonla alma penceresi açılır (Geri Al 30, Silkele 50, Vakum 60). Bölümün kendi hakları bitince yedekler kullanılır.
-- İlerleme tarayıcının `localStorage`'ında tutulur (`pj-save-v1`); uygulamada iOS bu depoyu silebileceği için Preferences'a da yazılır ve açılışta geri yüklenir. Ayarlar'dan ses, titreşim, el ipuçları ve ilerlemeyi sıfırlama yönetilir.
+- İlerleme tarayıcının `localStorage`'ında tutulur (`pj-save-v1`); uygulamada iOS bu depoyu silebileceği için Preferences'a da yazılır ve açılışta geri yüklenir. Ayarlar'dan ses, titreşim, el ipuçları ve ilerlemeyi sıfırlama yönetilir. Bütün anahtarlar aşağıda, [Kayıt anahtarları](#kayıt-anahtarları) bölümünde.
 
 ### Booster'lar
 
@@ -44,7 +44,9 @@ Bavuldaki eşyalar bu tasarımlara göre Three.js'te modellenir; kuyruk tepsisin
 | Vakum | Seçilen eşyayı bir boy küçültür; açılan her kare için kuyruğun başına bir joker parfüm ekler. |
 | Silkele | Bavulu sallar, tüm eşyaları seçilen yöne presleyip aradaki boşlukları kapatır. |
 
-Hak sayıları faza göre azalır: Faz 1–3'te 5/2/2, Faz 4'te 4/1/2, Faz 5'te 3/1/1.
+Bölüm başına bedava hak (Geri Al / Vakum / Silkele): 1–60. bölümlerde 5/2/2, 61–85'te 4/2/2, 86–100'de ve sonsuz bölümlerde 4/1/2. Haklar her bölümde yenilenir; bitince marketten alınan, sandıktan ya da reklamdan gelen yedekler kullanılır.
+
+Bir booster kullanımı tek işlemdir (`src/game.js`, `ECONOMY` bölümü): önce tahta izin veriyor mu, sonra hak var mı diye bakılır, ikisi de tamamsa tam bir hak düşer ve etki aynı geçişte uygulanır. Aynı anda tek işlem yürür; reklam ya da satın alma kartı açıkken başka bir alım, harcama ya da ödül işlenmez.
 
 ## Esnek doluluk ve boşluk hakkı
 
@@ -52,15 +54,18 @@ Kuyruktaki eşyaların toplam alanı sabittir, bu yüzden hedef doluluğun altı
 
 ## 100 bölümlük eğri
 
-| Bölüm | Grid | Doluluk | Yeni |
-| --- | --- | --- | --- |
-| 1–15 | 5×5 → 6×6 | %100 | Parfüm, pasaport; 4: konsol; 13: ilk dar kapı; 15: Faz 1 sınavı |
-| 16–35 | 6×6 | %97 → %89 | 16: ilk boşluk; 18: ilk yardım; 21: oklu pasaport; 24: 3 kapı; 26: sabit bölme; 31: oklu konsol |
-| 36–60 | 6×7 | %86 → %74 | 36: plaj havlusu; 39: 2 havlu; 45: havlu sınavı; 51: kümeli boşluklar |
-| 61–85 | 7×7 | %80 → %71 | 61: takı kutusu ve kapak; 64: organizer; 71: 2 kutu; 80: kapak ve düşük doluluk sınavı |
-| 86–100 | 7×8 | %75 → %70 | Hepsi bir arada; 90, 95 ve 100: Zero Gap (%100) |
+Her onluk testere dişi ilerler: **x1–x2 ve x6–x7 ferah**, x3–x4 ve x8–x9 standart, **x5 ZOR**, **x0 SÜPER ZOR (Zero Gap)**. İlk dokuz bölümün hepsi ferahtır.
 
-Her 10'luk blok testere dişi ilerler: x1–x3 rahat, x7 nefes, x0 zirve. 100. bölümden sonra sonsuz bölümler gelir. Bölüm başına bütün değerler `levels.json` dosyasında.
+| Bölüm | Kutu | Boşluk hakkı (kare) | Yeni |
+| --- | --- | --- | --- |
+| 1–6 | 5×5 | 1–3: 6 · 4–6: 5 | 1: kapı; 2: kaydırma; 4: el konsolu |
+| 7–10 | 6×6 | 7–9: 7 · 10: 4 | 7: kutu büyür |
+| 11–35 | 6×6 | ferah 8 · standart 5 · ZOR 2 · SÜPER ZOR 0 | 13: dar kapı; 15: ilk ZOR; 20: ilk Zero Gap; 21: oklu pasaport; 28: ilk sabit bölme; 31: oklu konsol; 35: üç kapılı ZOR |
+| 36–60 | 6×7 | ferah 10 · standart 7 · ZOR 3 · SÜPER ZOR 0 | 36: plaj havlusu; 40: iki havlu |
+| 61–85 | 7×7 | ferah 12 · standart 9 · ZOR 3 · SÜPER ZOR 0 | 61: takı kutusu ve kapak; 64: organizer; 65: iki kutu |
+| 86–100 | 7×8 (90: 7×7) | ferah 14 · standart 10 · ZOR 3 · SÜPER ZOR 0 | Hepsi bir arada; 100: 20 eşyalık kuyruk |
+
+100. bölümden sonra sonsuz bölümler gelir: aynı testere dişi, sabit zorluk (iki havlu, iki kutu, iki bölme), önceden üretilmez. Bölüm başına değerler `levels.json` dosyasında; her bölümün ne kadar affedici olduğunu `node tools/simulate.js` ölçer (bkz. `docs/zorluk-egrisi-raporu.md`).
 
 ## Çözülebilirlik garantisi
 
@@ -79,19 +84,51 @@ Her bölüm tersine üretilir ve doğrulanır:
 src/engine.js         kurallar ve tersine üretici
 src/levels.js         100 bölümlük eğri: designLevel(n)
 src/levels.baked.js   üretilmiş {variant, attempt} tablosu (tools/bake.js yazar)
-src/game.js           Three.js sahnesi, kontroller, arayüz
+src/game.js           Three.js sahnesi, kontroller, arayüz, ekonomi (jeton ve booster işlemleri), kayıt
 src/native.js         Capacitor eklentileri (titreşim, kalıcı kayıt, yaşam döngüsü); web'de güvenli yedek
+src/analytics.js      oynayış ölçümü (window.PJA); yapılandırma yalnızca web build'ine girer
+src/ads.js            AdMob ödüllü ve geçiş reklamı, onay (UMP), takip izni (ATT), reklam kuralları; web'de kapalı
+src/iap.js            satın alma kapısı; bugün arkasında para almayan test mağazası var; web'de kapalı
+src/*.config.json     analitik, reklam ve satın alma ayarları (reklam ve satın alma yalnızca uygulama build'ine girer)
 src/page.html         HTML ve CSS
 src/icons.js          kuyruk ikonları (tools/make_icons.py yazar)
 assets/items/         eşya tasarımlarının arka planı silinmiş halleri (512 px WebP)
 tools/bake.js         100 bölümü arar, doğrular, levels.baked.js ve levels.json yazar
+tools/simulate.js     her bölümü booster kullanmayan saf oyunculara oynatır; salt okunur, hiçbir şey yazmaz
 tools/cutout.py       eşya render'larını turkuaz stüdyo arka planından keser
 tools/make_icons.py   kesimleri assets/items ve src/icons.js olarak kaydeder
 tools/build.js        hepsini tek dosya index.html olarak birleştirir (--target app: çevrimdışı www/)
 vendor/               uygulama için yerel kopyalar: three.js r128, GSAP 3.12.5, fontlar (OFL lisanslarıyla)
-ios/                  Capacitor Xcode projesi
+ios/                  Capacitor Xcode projesi (AdMob dahil; uygulama kimliği ios/AdMob.xcconfig üzerinden)
 tests/run.js          uçtan uca test: uygulama paketi ve web build'i, WebKit ve Chromium'da
+docs/                 playtest ölçüm rehberi, reklam ve satın alma yapılacakları, ekonomi ve zorluk raporları
 ```
+
+### Reklam ve satın alma (yalnızca uygulama)
+
+Web sürümünde reklam ve satın alma yoktur: `src/ads.js` ve `src/iap.js` orada her çağrıya "yok" der, hiçbir düğme görünmez.
+
+- **Reklam:** `@capacitor-community/admob` 8.3.0. Ödüllü reklam, booster hakkı bitip jeton da yetmeyince ve Out of Space'te geri alma hakkı kalmayınca teklif edilir; ödül yalnızca reklam sonuna kadar izlenirse verilir. Geçiş reklamı yalnızca sonuç ekranından sonra, 3–4 bölümde bir çıkar. İlk beş bölümde reklam, onay formu ve takip izni yoktur; günde en çok 10 ödüllü reklam.
+- **Satın alma:** markette jeton paketleri ve Reklamsız oyna. Şu an yalnızca para almayan test mağazasıyla çalışır; gerçek StoreKit sürücüsü eklenti ve ürün kararını bekliyor.
+- **Kimlikler depoda değil.** Depodaki ayarlar test modundadır. Gerçek reklam birimleri `src/ads.config.local.json`'a, AdMob uygulama kimliği `ios/AdMob.local.xcconfig`'e yazılır; ikisi de git'e girmez. Test mağazası gerçek reklam birimleriyle aynı build'e giremez (build durur).
+
+Adım adım yapılacaklar ve bekleyen kararlar: [`docs/monetization-todo.md`](docs/monetization-todo.md).
+
+### Kayıt anahtarları
+
+Hepsi `localStorage`'da; uygulamada `store.set()` ile Preferences'a da yazılır ve açılışta geri yüklenir.
+
+| Anahtar | İçerik |
+| --- | --- |
+| `pj-save-v1` | Ana kayıt: yıldızlar, en iyi hamleler, jeton, yedek boosterlar, sandık, açık bölüm, yazılmış satın alma kimlikleri (`iapSeen`) |
+| `pj-save-checksum` | Ana kaydın özeti. Kopya koruması değildir: bozuk ya da elle değiştirilmiş kaydı fark etmek içindir (`ON_MISMATCH`, `src/game.js`) |
+| `pj-ads` | Günün ödüllü reklam sayısı ve geçiş reklamı aralığı (`day`, `rewarded`, `since`, `inters`) |
+| `pj-iap` | Reklamsız oyna hakkı ve ödenip henüz kayda yazılmamış satın almalar. "İlerlemeyi sıfırla" bunu silmez |
+| `pj-iap-test-account` | Yalnızca test mağazası: bir mağaza hesabının kalıcı ürünlerini taklit eder |
+| `pj-level` | Son oynanan bölüm; ana kayıt okunamazsa ilerlemeyi kurtarır |
+| `pj-muted`, `pj-haptics` | Ses ve titreşim ayarı |
+| `pj-seen-help`, `pj-tut-*` | Yardım ekranı ve el ipuçlarının görülme durumu |
+| `pj-tester`, `pj-analytics-seen`, `pj-analytics-off` | Web playtest'i: test eden adı, bilgilendirme ve ölçümü kapatma |
 
 ### iOS uygulaması
 
@@ -112,7 +149,7 @@ npm run test:setup    # ilk seferde: WebKit ve Chromium'u indirir
 npm test              # iki build'i üretir, iki motorda uçtan uca dener (birkaç dakika)
 ```
 
-Test, iOS'un gerçek JS köprüsünü (`native-bridge.js`) kullanır, yalnızca altındaki Swift katmanını taklit eder. Xcode derlemesinin, gerçek eklentilerin ve cihaz denemesinin yerine geçmez. Ekran görüntüleri `tests/output/` altına yazılır. `src/levels.baked.js` değişirse test kalır: bölümleri bilerek yeniden ürettiysen `tests/run.js`'teki özeti güncelle.
+Test, iOS'un gerçek JS köprüsünü (`native-bridge.js`) kullanır, yalnızca altındaki Swift katmanını taklit eder (AdMob dahil: hiçbir reklam istenmez, hiçbir satın alma yapılmaz). Reklam ödül kuralı, günlük sınır, booster işlem kilidi, kayıt özeti ve satın almanın tam bir kez teslim edilmesi de burada denenir. Xcode derlemesinin, gerçek eklentilerin ve cihaz denemesinin yerine geçmez. Ekran görüntüleri `tests/output/` altına yazılır. `src/levels.baked.js` değişirse test kalır: bölümleri bilerek yeniden ürettiysen `tests/run.js`'teki özeti güncelle.
 
 Yeni bir eşya görseli geldiğinde (dosya adları `perfume`, `passport`, `console`, `kit`, `organizer`, `towel`, `jewelry`, `divider`; `.jpg`; takı kutusu görseli kapağı da içerir):
 

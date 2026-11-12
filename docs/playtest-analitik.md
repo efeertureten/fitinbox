@@ -150,6 +150,8 @@ LIMIT 30
 | `tutorial_step` | El ipucu adımı ilk kez başarılınca | `kind` (gate, slide, axis, towel, lid), `time_sec` |
 | `chest_open` | Yıldız sandığı açılınca | `chest_no`, `kind`, `stars` |
 | `ad_offer` / `ad_shown` / `ad_completed` / `ad_failed` / `ad_daily_cap_hit` | Reklam teklifi ve gösterimi (yalnızca uygulamada; web'de reklam yok) | `placement`, `rewarded`, `format`, `reason`. Ayrıntı: `docs/monetization-todo.md` Bölüm 8 |
+| `iap_offer` / `iap_purchase` / `iap_restore` | Markette satın alma (yalnızca uygulamada; şu an test mağazası) | `placement`, `productId`, `price`, `key`, `mode`, `restored` |
+| `save_integrity` | Açılışta kayıt okunamadığında ya da özeti tutmadığında | `state` (`mismatch` / `unreadable`), `policy` |
 | `session_end` | Sayfa kapanınca | `duration_sec`, `levels_started`, `levels_won`, `max_level`, `screen_totals` |
 | `js_error` | Oyunda hata olunca | `message`, `source`, `line` |
 

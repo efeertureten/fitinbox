@@ -12,9 +12,11 @@
 
 ## Güncel durum (önce burayı oku)
 
-> Son güncelleme: 5 Kasım 2026. Çalışma bundan sonra Mac'te sürecek. **Adım 0'dan başlama:** Adım 0, 1 ve 2'nin kodu `main`'de.
+> Son güncelleme: 12 Kasım 2026. **Adım 0'dan başlama:** Adım 0, 1, 2, 3 ve 3b–3e'nin kodu yerel `main`'de (12 Kasım'daki commit'ler henüz push edilmedi).
 
-**Neredeyiz:** iOS projesi henüz hiç derlenmedi, uygulama gerçek iOS'ta hiç çalışmadı. Adım 3'e başlamadan önce aşağıdaki Mac kontrolleri bekleniyor. Bu en büyük belirsizlik, çünkü buraya kadarki testler Windows'ta yapıldı.
+**Neredeyiz:** iOS projesi **hâlâ hiç derlenmedi**, uygulama gerçek iOS'ta hiç çalışmadı. 12 Kasım'daki çalışma Mac'te yapıldı ama o Mac'te Xcode kurulu değildi; `npm test` Mac'te ilk kez çalıştı ve geçti (603 kontrol). Bu turda Adım 3 gerçek reklam SDK'sıyla tamamlandı ve dört yeni adım eklendi: gerçek reklam (3b), ekonomi mimarisi (3c), satın alma (3d, test mağazası) ve zorluk eğrisi incelemesi (3e, rapor). Hepsi test modunda; mağazaya çıkmadan önce yapılacaklar ve bekleyen kararlar `docs/monetization-todo.md`'de.
+
+**En büyük belirsizlik aynı:** Xcode derlemesi ve cihaz denemesi. Artık AdMob da projede olduğu için ilk derleme Google Mobile Ads paketlerini de indirecek.
 
 ### Verilen kararlar (yeniden sorma)
 
@@ -24,6 +26,21 @@
 | Bundle ID | **`com.ergogames.fitinbox`** (planın önerisi yerine kullanıcının seçimi; mağazaya çıkınca değişmez) |
 | iPad | İlk sürümde yok, yalnızca iPhone |
 | Android | Sonraya bırakıldı: Adım 1b, Adım 2'deki geri tuşu ve Adım 6 yapılmadı |
+| Reklam eklentisi | `@capacitor-community/admob` 8.3.0, sürüm sabit. Tüm çağrılar `src/ads.js`'te; değiştirmek tek dosyalık iş |
+| Reklam kuralları | Bölüm 1–5'te reklam yok; günde 10 ödüllü reklam; reklamla geri alma bölüm denemesi başına bir kez; geçiş reklamı 3–4 bölümde bir, yalnızca sonuç ekranından sonra |
+| Kimlikler | Hiçbir gerçek kimlik depoda değil: `src/ads.config.local.json` ve `ios/AdMob.local.xcconfig` (ikisi de git dışı) |
+
+### Bekleyen kararlar (12 Kasım turundan)
+
+| Konu | Durum | Nerede |
+| --- | --- | --- |
+| Kayıt özeti tutmazsa ne olsun | Şu an `flag` (devam et, bildir). Seçenekler: `flag`, `ignore`, `reset` | `src/game.js` → `ON_MISMATCH` |
+| Ekonomi | Hiçbir fiyat ya da hak değişmedi; seçenekler A–F | `docs/ekonomi-raporu.md` |
+| Zorluk eğrisi | Hiçbir bölüm değişmedi, bake çalışmadı; öneriler A–E | `docs/zorluk-egrisi-raporu.md` |
+| Satın alma eklentisi, ürün kimlikleri, fiyatlar | Test mağazası çalışıyor, gerçek sürücü yazılmadı | `docs/monetization-todo.md` Bölüm 12 |
+| AdMob kimlikleri, KVKK hedeflemesi, geçiş reklamı kalsın mı | Test kimlikleriyle çalışıyor | `docs/monetization-todo.md` Bölüm 2, 3, 9 |
+| GSAP lisansı | 3.12.5'in ticari kullanım şartı doğrulanmadı; satış açılmadan önce karar | `docs/monetization-todo.md` Bölüm 10 |
+| Push | 12 Kasım commit'leri yerelde | Kullanıcı onayı bekliyor |
 
 Çalışma kuralları değişmedi: her adım ayrı commit, adım sonunda kullanıcı onayı, **push etmeden önce sor**. Depo herkese açık ve GitHub Pages açık; `main`'e push canlı web oyununu etkileyebilir.
 
@@ -59,7 +76,11 @@ npm test
 - [ ] Oynarken arka plana atınca ses kesiliyor, dönüşte duraklama ekranı geliyor
 
 **Mac'te ilk kez:**
-- [ ] `npm test` geçiyor. Bugüne kadar yalnızca Windows'ta çalıştı (200 kontrol, hepsi geçti). Windows'taki WebKit'te `AudioContext` olmadığı için ses kontrolleri WebKit'te ilk kez Mac'te devreye girebilir; küçük ayar gerekebilir
+- [x] `npm test` geçiyor. 12 Kasım'da Mac'te çalıştı: önce 203, tur sonunda 603 kontrol, hepsi geçti; ses kontrolleri için ayar gerekmedi
+
+**Reklam ve satın alma (cihazda, Adım 3b ve 3d kabulü):**
+- [ ] `docs/monetization-todo.md` Bölüm 4'teki liste: derleme, test reklamı, erken kapatınca ödül gelmemesi, takip izni, geçiş reklamı aralığı
+- [ ] Markette jeton paketleri ve Reklamsız oyna görünüyor; test kartı "gerçek ödeme alınmaz" diyor
 
 ### Yapılanlar
 
@@ -70,6 +91,15 @@ npm test
 | `10f68f9` | Adım 2: `src/native.js`, titreşim, Preferences, yaşam döngüsü, Titreşim ayarı |
 | `b1741f7` | Adım 2 düzeltmesi: açılışta hazırlanmamış arayüz görünmesin |
 | `c37e19f` | `tests/run.js` ve `npm test` |
+| `29f6ee3` | Playtest analitiği (PostHog, yalnızca web): Adım 3'ün `trackEvent` yarısı |
+| `b4337a3` | Adım 3b: AdMob eklentisi, `Info.plist` (uygulama kimliği, takip izni metni, 50 SKAdNetwork kimliği), xcconfig |
+| `c315734` | Adım 3b: `src/ads.js`, reklam olayları, sahte AdMob katmanıyla testler |
+| `0dfe15d` | Adım 3 ve 3b: oyunda ödüllü reklam teklifleri ve geçiş reklamı |
+| `6cb4030` | `docs/monetization-todo.md` |
+| `c88541d` | Adım 3c: booster kullanımı tek işlem, tek kilit |
+| `7c2d082` | Adım 3c: `pj-save-checksum` ve tip temizliği |
+| `350f629` | Adım 3e: ekonomi ve zorluk raporları, `tools/simulate.js` |
+| `7c7de93` | Adım 3d: `src/iap.js`, markette satın alma (test mağazası) |
 
 ### Plandan sapmalar ve kod kararları
 
@@ -84,11 +114,20 @@ npm test
 - **Geçici açılış ekranı:** Şablonun splash'ı beyazdı ve beyaz flaş yapıyordu; üç PNG düz `#130B43` yapıldı.
 - **`.gitattributes`:** `eol=lf` zorunlu, yoksa Windows'ta CRLF bayt kontrollerini bozuyor.
 - **Planda olmayan ekler:** `tests/run.js` (iOS'un gerçek `native-bridge.js`'i ile çalışır, yalnızca Swift katmanını taklit eder; bilerek eklenen 9 hatanın hepsini yakaladı). `src/levels.baked.js` değişirse test kalır. Xcode ve cihaz denemesinin yerine geçmez.
+- **Adım 3, sahte reklam katmanı yazılmadı:** Plan önce 2–3 saniyelik sahte bir reklam, sonra ayrı bir adımda gerçek SDK istiyordu. İkisi tek turda yapıldı: `watchRewardedAd` yerine `Ads.showRewarded(placement)` var ve gerçek AdMob'u çağırıyor. Sahte katman yalnızca testte duruyor (eklentinin Swift kurallarını izleyen sahte native katman).
+- **Ödül kararı söze değil olaya bağlı:** iOS'ta eklentinin `showRewardVideoAd()` sözü yalnızca ödül kazanılınca çözülüyor; reklam erken kapatılırsa hiç sonuçlanmıyor. `src/ads.js` ödülü yalnızca `onRewardedVideoAdReward` olayıyla verir, sonucu kapanış olayında bildirir.
+- **`pj-*` anahtarlarını betik yüklenirken okuma:** `src/ads.js` ve `src/iap.js` durumlarını ilk kullanımda okur. Bu betikler `Native.ready()` kaydı Preferences'tan geri yüklemeden önce çalışıyor; yüklenirken okusalardı iOS `localStorage`'ı sildiğinde günlük reklam sınırı sıfırlanırdı. Testin yakaladığı bir hataydı; yeni modüllerde aynı kurala uy.
+- **Olay adı:** Plan `ad_complete` diyordu, kod `ad_completed` kullanıyor (12 Kasım istek metnindeki ad). Ayrıca `ad_shown`, `ad_failed`, `ad_daily_cap_hit`, `iap_*`, `save_integrity`.
+- **Reklamla geri alma sınırı:** Plan "fail başına bir kez" diyordu; "bölüm denemesi başına bir kez" yapıldı (bölüm yeniden başlayınca yenilenir).
+- **SDK ne zaman başlıyor:** Reklam SDK'sı, onay formu ve takip izni açılışta değil, oyuncu 6. bölüme ulaştığında ve yalnızca ana ekranda başlar. İnceleme notuna yazılmalı.
+- **Önce tahta, sonra stok:** Booster düğmesinde sıra değişti. Kullanılamayacak bir booster için (ör. vakumlanacak eşya yokken) artık satın alma teklif edilmiyor.
+- **Build artık iki koruma daha içeriyor:** reklam birimi kimliğinin biçimi (`/` içermeli) ve test mağazasının gerçek reklam birimleriyle aynı build'e girememesi.
 
 ### Sonraki adımlara notlar
 
-- **Adım 3:** `docs/monetization-todo.md`'ye GSAP lisansını da yaz. 3.12.5 eski "no charge" lisansıyla geliyor; güncel lisans ticari kullanımı kapsıyor ama önceki sürümler eski şartlara bağlı kalıyor. Eski şartların uygulama içi satış için ne dediği doğrulanmadı.
-- **Adım 4:** Fredoka'daki eksik `İ ğ Ğ ş Ş` burada çözülebilir (simülatörde göze batıyorsa harfleri fonta eklemek, OFL izin veriyor). Türkçe arayüzde "Level 1" yazısı duruyor. `CFBundleDevelopmentRegion` şu an `en`.
+- **Adım 3:** GSAP lisans notu `docs/monetization-todo.md` Bölüm 10'a yazıldı. Hâlâ doğrulanmadı ve satın alma eklendiği için artık bir karar: ya lisans metni okunacak ya da GSAP 3.13+ sürümüne geçilecek.
+- **Adım 4:** Fredoka'daki eksik `İ ğ Ğ ş Ş` burada çözülebilir (simülatörde göze batıyorsa harfleri fonta eklemek, OFL izin veriyor). Türkçe arayüzde "Level 1" yazısı duruyor. `CFBundleDevelopmentRegion` şu an `en`. **Yeni çevrilecekler:** reklam ve satın alma metinleri (`renderBuy`, `renderFail`, `watchAd`, `IAP_NAME`, `renderShop`, `src/iap.js`'teki test kartı), Ayarlar'daki "Reklam gizlilik seçenekleri" ve `Info.plist`'teki `NSUserTrackingUsageDescription` (şu an yalnızca Türkçe; İngilizcesi `InfoPlist.strings` ile).
+- **Adım 5:** AdMob yüzünden değişenler: `PrivacyInfo.xcprivacy` artık "veri toplanmıyor, takip yok" diyemez; App Privacy "Data Not Collected" olamaz (`docs/monetization-todo.md` Bölüm 5 ve 6). İnceleme notuna reklamların ve takip izninin 6. bölümden itibaren göründüğünü yaz.
 - **Adım 5:** Şablondan kalanlar düzeltilecek: `Info.plist`'te yatay yönler, `TARGETED_DEVICE_FAMILY = "1,2"` (iPhone için `"1"`), `MARKETING_VERSION = 1.0` (`1.0.0` olacak), Capacitor ikonu, geçici splash. `UIRequiredDeviceCapabilities`'teki `armv7`'yi de gözden geçir. Zemin renkleri farklı: WebView `#130B43`, `html` `#1D1346`; cihazda sıçrama görünürse eşitle.
 
 ---
@@ -102,16 +141,22 @@ npm test
   - `src/engine.js`, `src/levels.js`, `src/levels.baked.js`, `src/icons.js`: ilk `<script>` bloğu (`window.PJ` motoru).
   - `src/hud-icons.js`, `src/home-icons.js`: HUD ve ana ekran ikonları (`window.Q7`, `window.Q8`).
   - `src/game.js`: oyun, arayüz, ses, kayıt.
-- **İlgili fonksiyonlar (`src/game.js`):** `loadLevel`, `winSequence`, `openFail`, `closeFail`, `offerBoost(k)`, `buyBoost`, `useBoost`, `doUndo`, `doShake`, `haptic` (const), `toast`, `persist`, `sfx`. Booster anahtarları: `undo`, `vac`, `shake`. Fail ekranı: `#failOv` (`#fUndo`, `#fRestart`, `#fClose`). Satın alma ekranı: `#buyOv` (`#buyOk`).
-- **Kayıt anahtarları (localStorage):** `pj-save-v1` (ana kayıt), `pj-level`, `pj-muted`, `pj-seen-help`, `pj-tut-*`.
+  - `src/analytics.js` (`window.PJA`, `trackEvent`), `src/native.js` (`window.Native`), `src/ads.js` (`window.Ads`), `src/iap.js` (`window.IAP`): bu sırayla, `game.js`'ten önce.
+- **İlgili fonksiyonlar (`src/game.js`):** `loadLevel`, `winSequence`, `openFail`, `renderFail`, `closeFail`, `offerBoost(k)`, `renderBuy`, `watchAd`, `doUndo`, `doShake`, `tryVacuum`, `leaveResult`, `haptic` (const), `toast`, `persist`, `sfx`. Booster anahtarları: `undo`, `vac`, `shake`. Fail ekranı: `#failOv` (`#fAd`, `#fUndo`, `#fRestart`, `#fClose`). Satın alma ekranı: `#buyOv` (`#buyOk`, `#buyAd`). Market: `#shopList`, `#iapList`, `#iapRestore`.
+- **Ekonomi (`src/game.js`, `ECONOMY` bölümü):** Jeton ve booster yalnızca burada değişir: `transact` (işlem kilidi), `canUse`, `stockOf`, `armBooster`, `useBooster`, `buyBoost`, `grantBoost`, `payChest`, `payLevel`, `grantPurchase`, `resetSave`. Eski `useBoost` yok. Yeni bir jeton ya da booster kaynağı eklenecekse buraya eklenir.
+- **Kayıt anahtarları (localStorage + Preferences):** `pj-save-v1` (ana kayıt), `pj-save-checksum` (özeti), `pj-ads` (günlük reklam sayacı ve geçiş reklamı aralığı), `pj-iap` (Reklamsız oyna ve teslim bekleyen satın almalar), `pj-iap-test-account` (yalnızca test mağazası), `pj-level`, `pj-muted`, `pj-haptics`, `pj-seen-help`, `pj-tut-*`; web playtest'i için `pj-tester`, `pj-analytics-seen`, `pj-analytics-off`. Tam tablo README'de.
 - **Dış bağımlılıklar:** CDN'den three.js r128 ve GSAP 3.12.5; Google Fonts'tan Bungee, Fredoka 500/600/700, DM Mono 500.
+- **Native bağımlılıklar:** `@capacitor/app`, `@capacitor/haptics`, `@capacitor/preferences` ve `@capacitor-community/admob` 8.3.0 (Google Mobile Ads iOS SDK 13.11.0 ve UMP'yi getirir; SPM). Satın alma eklentisi henüz yok (karar bekliyor).
+- **Yapılandırma dosyaları:** `src/analytics.config.json` (yalnızca web), `src/ads.config.json` ve `src/iap.config.json` (yalnızca uygulama). Git dışı olanlar: `src/ads.config.local.json`, `ios/AdMob.local.xcconfig`.
 - **Zaten uyumlu olanlar:** `viewport-fit=cover`, `env(safe-area-inset-*)`, pixel ratio ≤ 2, ilk dokunuşta WebAudio açılışı (`sfx.unlock`), `visibilitychange` ile otomatik duraklatma.
 
 ### Kesin kurallar
-1. **Bulmaca motoruna, bölüm üretecine ve `src/levels.baked.js`'e dokunma.** `tools/bake.js` çalıştırma; çalıştırırsan 73, 74, 79 ve 89. bölümler değişir.
+1. **Bulmaca motoruna, bölüm üretecine ve `src/levels.baked.js`'e dokunma.** `tools/bake.js` çalıştırma; çalıştırırsan 73, 74, 79 ve 89. bölümler değişir. Bölüm eğrisi değişikliği ancak `docs/zorluk-egrisi-raporu.md`'deki bir öneri kullanıcı tarafından onaylanınca ve onaylanan bölümler için yapılır. `tools/simulate.js` salt okunurdur, serbestçe çalıştırılabilir.
 2. Web sürümü çalışmaya devam etmeli. Native koda `window.Capacitor?.isNativePlatform()` kontrolüyle geçilmeli, web'de güvenli fallback olmalı.
 3. Her değişiklikten sonra `node tools/build.js` çalıştır, oyunu tarayıcıda aç, konsolda hata olmadığını kontrol et.
 4. Her adım ayrı commit. Push etmeden önce bana sor.
+5. Gerçek API anahtarı, reklam birimi kimliği, uygulama kimliği ya da şifre koda yazılmaz. Yerleri: `src/ads.config.local.json` ve `ios/AdMob.local.xcconfig` (git dışı). `npm test` bunların git'e girmediğini denetler.
+6. Jeton ve booster yalnızca `src/game.js`'teki `ECONOMY` bölümünde değişir. Fiyat, ödül ve hak sayıları `docs/ekonomi-raporu.md`'deki bir seçenek onaylanmadan değiştirilmez.
 
 ---
 
@@ -188,11 +233,11 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
 2. `offerBoost` ve `failOv` (Out of Space) ekranlarına oyuncunun jetonu bittiğinde "Reklam İzle Kazan" (Rewarded Video) akışını simüle eden bir buton ve `watchRewardedAd()` fonksiyonu entegre et.
 
 **Ek gereksinimler:**
-- [ ] **Adaptör yapısı:** `trackEvent` ve `watchRewardedAd` tek bir modülün (`src/game.js` içinde `Monet` nesnesi ya da ayrı bir `src/monet.js` + build şablonu) arkasında dursun. Şimdilik:
+- [x] **Adaptör yapısı (farklı biçimde):** İki ayrı modül oldu: `src/analytics.js` (`trackEvent`, `window.PJA`) ve `src/ads.js` (`Ads.showRewarded`, `watchRewardedAd`'in yerine). Sahte reklam katmanı yazılmadı, doğrudan gerçek SDK bağlandı (Adım 3b). Plandaki ilk hali:
   - `trackEvent` → konsola yazar ve son 200 olayı bellekte tutar.
   - `watchRewardedAd` → 2–3 sn'lik sahte bir "reklam" katmanı gösterir, `Promise<{rewarded: boolean}>` döner.
   - Gerçek SDK sonradan bu iki fonksiyonun içine takılacak.
-- [ ] **Olay listesi** (booster kullanım yeri `useBoost`):
+- [x] **Olay listesi** (booster kullanım yeri artık `useBooster`; `source` değerleri `free`, `owned`, `ad`; `ad_complete` yerine `ad_completed`; `tab_open` yerine `screen_view`):
   - `level_start {level, tier, grid, gaps}`
   - `level_win {level, timeSec, moves, stars, boostersUsed}`
   - `level_fail {level, reason, timeSec, moves}`
@@ -200,13 +245,13 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
   - `booster_buy {kind, price}`
   - `ad_offer {placement}`, `ad_complete {placement, rewarded}`
   - `chest_open`, `tab_open {tab}`
-- [ ] **Ödül kuralları:**
+- [x] **Ödül kuralları:**
   - `offerBoost(k)`: jeton yetmiyorsa "Reklam izle: +1 {booster}" butonu.
-  - `#failOv`: "Reklam izle: son hamleyi geri al ve devam et" butonu (bedava 1 Geri Al). Fail başına en fazla 1 kez.
+  - `#failOv`: "Reklam izle: son hamleyi geri al" butonu (bedava 1 Geri Al). Bölüm denemesi başına en fazla 1 kez; yalnızca geri alma hakkı kalmadığında.
   - Ödül yalnızca `rewarded: true` dönerse verilir.
   - Günlük üst sınır 10 (`pj-ads` anahtarında gün ve sayaç tutulur).
   - Bölüm 1–5'te reklam teklifi yok.
-- [ ] **(Eksikti) Gerçek SDK'ya geçiş ayrı bir adım:** Bu adımda gerçek reklam ya da analitik SDK'sı **eklenmeyecek**. Eklendiğinde (örn. AdMob için `@capacitor-community/admob`, Firebase Analytics) şunlar zorunlu hale gelir. Hepsini `docs/monetization-todo.md` dosyasına not et:
+- [x] **(Eksikti) Gerçek SDK'ya geçiş ayrı bir adım:** Adım 3b olarak yapıldı; aşağıdakiler `docs/monetization-todo.md`'de. Plandaki ilk hali: Bu adımda gerçek reklam ya da analitik SDK'sı **eklenmeyecek**. Eklendiğinde (örn. AdMob için `@capacitor-community/admob`, Firebase Analytics) şunlar zorunlu hale gelir. Hepsini `docs/monetization-todo.md` dosyasına not et:
   - iOS: App Tracking Transparency izni (`NSUserTrackingUsageDescription`), Info.plist'te `SKAdNetworkItems`, SDK'ların privacy manifestleri.
   - AB/Türkiye için onay ekranı (Google UMP / GDPR, KVKK).
   - App Store "App Privacy" ve Google Play "Data safety" yanıtları değişir.
@@ -214,6 +259,59 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
   - Gerçek parayla jeton satışı yapılacaksa iOS'ta **StoreKit IAP**, Android'de **Google Play Billing** zorunlu.
 
 **Kabul:** Olaylar konsolda doğru verilerle görünüyor; sahte reklam akışı ödülü doğru veriyor; günlük sınır ve bölüm 1–5 kuralı çalışıyor.
+
+> **Durum:** Testte sağlandı (`npm test`, `[A1]`–`[A11]`): izlenmeden kapatılan reklam ödül vermiyor, günlük sınır ve 1–5 kuralı çalışıyor. Gerçek cihazda ve gerçek SDK ile henüz denenmedi.
+
+---
+
+## Adım 3b: Gerçek reklam SDK'sı (AdMob)
+
+- [x] Eklenti: `@capacitor-community/admob` 8.3.0 (Capacitor 8, SPM, iOS 15). Diğer aday `@capgo/capacitor-admob` idi; `@admob-plus/capacitor` 2024'ten beri alpha.
+- [x] `src/ads.js`: `initAds()`, `showRewarded(placement)`, `showInterstitial(placement)`, `adsAvailable()`; web'de ve eklenti yokken güvenli "reklam yok".
+- [x] Sıra: onay (UMP) → takip izni (ATT) → SDK → ön yükleme. Ayarlar'da gizlilik seçenekleri satırı.
+- [x] `Info.plist`: `GADApplicationIdentifier` (xcconfig'ten), `NSUserTrackingUsageDescription`, `SKAdNetworkItems` (50 kimlik).
+- [x] Geçiş reklamı: 3–4 bölümde bir, yalnızca sonuç ekranından sonra, başka bir tam ekran reklamdan en az 2 dakika sonra.
+- [x] `docs/monetization-todo.md`
+- [ ] **Xcode'da derleme ve cihazda deneme** (`docs/monetization-todo.md` Bölüm 4)
+- [ ] **Gerçek kimlikler ve AdMob konsolu** (kullanıcı; Bölüm 2 ve 3)
+
+**Kabul:** Cihazda test reklamı açılıyor; erken kapatınca ödül gelmiyor; ilk beş bölümde reklam, onay ve izin penceresi yok; uçak modunda oyun açılıyor.
+
+---
+
+## Adım 3c: Ekonomi mimarisi
+
+- [x] Booster kullanımı üç adım, tek işlem: `canUse` → `stockOf` → `useBooster` (harca + uygula). Analitik işlem yazıldıktan sonra ve korumalı.
+- [x] İşlem kilidi (`transact`): aynı anda tek işlem; reklam ve satın alma kartı açıkken kilit tutulur; jetonla alımda 350 ms çift dokunuş koruması.
+- [x] `pj-save-checksum` ve tip temizliği (`tidySave`). Eski, özetsiz kayıtlar aynen kabul edilir.
+- [ ] **KARAR:** Özet tutmazsa ne olsun (`ON_MISMATCH`; şu an `flag`).
+- [x] Ekonomi dengesi raporu: `docs/ekonomi-raporu.md`. Hiçbir sayı değişmedi.
+- [ ] **KARAR:** Rapordaki seçenekler (A–F).
+
+**Kabul:** `npm test`, `[E1]`–`[E5]`.
+
+---
+
+## Adım 3d: Satın alma
+
+- [x] `src/iap.js` ve markette jeton paketleri, Reklamsız oyna, "Satın alımları geri yükle". Yalnızca para almayan test mağazasıyla.
+- [x] Önce ödeme, sonra teslim; satın alma kimliği jetonla aynı kayda yazılır (`save.iapSeen`).
+- [x] Build koruması: test mağazası gerçek reklam birimleriyle aynı build'e giremez.
+- [ ] **KARAR:** Eklenti (`@capgo/native-purchases` ya da `@revenuecat/purchases-capacitor`), ürün kimlikleri, fiyatlar, jeton miktarları (`docs/monetization-todo.md` Bölüm 12).
+- [ ] Gerçek StoreKit sürücüsü (kararlardan sonra).
+
+**Kabul (şimdilik):** `npm test`, `[P1]`–`[P3]`. Gerçek kabul: TestFlight'ta sandbox hesabıyla satın alma, geri yükleme ve yarıda kesilen satın almanın teslimi.
+
+---
+
+## Adım 3e: Zorluk eğrisi incelemesi
+
+- [x] Rapor: `docs/zorluk-egrisi-raporu.md`. `tools/simulate.js` ile ölçüldü; oyuncu verisi kullanılmadı.
+- [ ] Playtest verisiyle karşılaştırma (kullanıcı; raporun Bölüm 7'si).
+- [ ] **KARAR:** Öneri A (10 bölüm: 55, 64, 73, 81, 85, 89, 95, 96, 98, 99), B (7 bölüm: 61, 62, 72, 77, 82, 86, 87), C (26. bölümün giriş yazısı).
+- [ ] Onaydan sonra: `tools/bake.js`'e kabul kuralları, onaylanan bölümlerin **tek tek** yeniden üretimi (`node tools/bake.js 81 81` gibi), `tests/run.js`'teki `LEVELS_BAKED_SHA256`'nın güncellenmesi. Her çalıştırmadan sonra yalnızca hedef bölümün değiştiği doğrulanır.
+
+**Kabul:** Onaylanan bölümler dışında `src/levels.baked.js`'te değişiklik yok; `node tools/simulate.js` yeni bölümlerde beklenen aralığı gösteriyor.
 
 ---
 
@@ -275,8 +373,8 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
 - [ ] General → Identity: Version `1.0.0`, Build `1`. Her yüklemede Build'i artır.
 
 **(Eksikti) Gizlilik ve gönderim:**
-- [ ] `PrivacyInfo.xcprivacy`: veri toplama yok, takip yok. `@capacitor/preferences` UserDefaults kullandığı için `NSPrivacyAccessedAPICategoryUserDefaults`, sebep `CA92.1`.
-- [ ] App Store Connect → App Privacy: "Data Not Collected". Gerçek reklam ya da analitik eklenince değişir (Adım 3).
+- [ ] `PrivacyInfo.xcprivacy`: `@capacitor/preferences` UserDefaults kullandığı için `NSPrivacyAccessedAPICategoryUserDefaults`, sebep `CA92.1`. AdMob eklendiği için "veri toplama yok, takip yok" artık yazılamaz; toplanan veri ve takip beyanı `docs/monetization-todo.md` Bölüm 6'yla tutarlı olmalı.
+- [ ] App Store Connect → App Privacy: AdMob eklendiği için artık "Data Not Collected" **değil**. Doldurulacak tablo `docs/monetization-todo.md` Bölüm 6'da.
 - [ ] App Store Connect'te uygulama kaydı: ad, birincil dil, Bundle ID, SKU, kategori (Games → Puzzle), yaş derecelendirmesi anketi (muhtemelen 4+).
 - [ ] Ekran görüntüleri: güncel zorunlu boyutları App Store Connect'te doğrula (genelde iPhone 6.9" ve/veya 6.5"; iPad destekleniyorsa 13"). TR ve EN ayrı ayrı.
 - [ ] Metinler (TR/EN): alt başlık (≤ 30), anahtar kelimeler (≤ 100), açıklama, "Bu sürümde yenilikler". Taslakları `store/metadata/` altına yaz, bana onaylat.
@@ -312,7 +410,9 @@ Prompt 1'de Android de istendiği için:
 - [ ] Titreşim native ve ayarlardan kapatılabiliyor; ses ilk dokunuşta açılıyor, arka planda kesiliyor
 - [ ] Kayıt, uygulama kapatılıp açılınca korunuyor
 - [ ] TR/EN tam; cihaz diline göre açılıyor
-- [ ] Analitik olayları ve sahte ödüllü reklam akışı doğru; gerçek SDK yok (ya da varsa izin/onay ekranları ve gizlilik yanıtları güncel)
+- [ ] Reklam: gerçek kimlikler yerel dosyalarda, build çıktısı `reklam: GERÇEK birimler` diyor; onay ve takip izni ekranları çıkıyor; App Privacy ve yaş anketi güncel
+- [ ] Satın alma: ya gerçek sürücü bağlı ve sandbox'ta denendi, ya da `src/iap.config.json`'da `"mode": "off"`. Test mağazasıyla yayın build'i alınamaz (build durur)
+- [ ] GSAP lisans kararı verildi
 - [ ] Uygulama adı mağazada, ana ekranda ve oyun içinde aynı
 - [ ] İkon ve açılış ekranı her iki platformda doğru
 - [ ] `PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption`, Data safety tamam

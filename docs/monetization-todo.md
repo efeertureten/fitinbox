@@ -1,6 +1,6 @@
-# Fit in Box: Reklam ve Gelir, Yapılacaklar
+# Fit in Box: Reklam, Satın Alma ve Gelir, Yapılacaklar
 
-Son güncelleme: 12 Kasım 2026. Kod tarafı hazır ve test modunda çalışıyor. Bu dosya, mağazaya çıkmadan önce **senin** yapman ve karar vermen gerekenleri toplar.
+Son güncelleme: 12 Kasım 2026. Reklam kodu hazır ve test modunda çalışıyor; satın alma yalnızca para almayan test mağazasıyla çalışıyor (Bölüm 12). Bu dosya, mağazaya çıkmadan önce **senin** yapman ve karar vermen gerekenleri toplar.
 
 > **Henüz doğrulanmayan:** Bu makinede Xcode kurulu olmadığı için iOS projesi AdMob ile hiç derlenmedi. JS katmanı, eklentinin gerçek Swift kaynağından üretilen köprüyle test edildi; Swift tarafı sahteydi ve hiçbir gerçek reklam istenmedi. İlk gerçek doğrulama Bölüm 4'teki cihaz listesidir.
 
@@ -156,7 +156,7 @@ Hepsi `src/ads.js`'in başındaki sabitlerde:
 
 - **Ödül kuralı:** Ödül yalnızca SDK'nın ödül olayı gelirse verilir. Reklam erken kapatılırsa ödül yok, günlük sayaç da artmaz.
 - **Günlük sayaç:** `pj-ads` anahtarında (`day`, `rewarded`, `since`, `inters`). Cihaz saatine göre gece yarısı sıfırlanır. Sunucu olmadığı için saati değiştiren oyuncu sınırı aşabilir; kabul edilen bir açık.
-- **Reklamsız satın alım (Faz 3):** `Ads.setNoAds(true)` geçiş reklamını kapatır. Ödüllü reklam isteğe bağlı olduğu için açık kalır.
+- **Reklamsız oyna:** Satın alındığında `Ads.setNoAds(true)` geçiş reklamını kapatır. Ödüllü reklam isteğe bağlı olduğu için açık kalır (Bölüm 12).
 
 ## 8. Olaylar
 
@@ -168,6 +168,10 @@ Hepsi `src/ads.js`'in başındaki sabitlerde:
 | `ad_failed` | Reklam açılamadığında ya da yüklenemediğinde | `placement` (`preload`, `init` dahil), `reason`, `format`, `level` |
 | `ad_daily_cap_hit` | Günlük sınır dolduğu için teklif gösterilemediğinde, günde bir kez | `level` |
 | `booster_use` | Reklamla geri almada | `kind: undo`, `source: ad` |
+| `iap_offer` | Markette satın alma bölümü göründüğünde, market açılışı başına bir kez | `placement` |
+| `iap_purchase` | Satın alma mağazada tamamlandığında | `productId`, `price` (mağazanın fiyat metni), `key`, `mode` |
+| `iap_restore` | "Satın alımları geri yükle" bittiğinde | `restored` (bulunan ürün sayısı) |
+| `save_integrity` | Açılışta kayıt okunamadığında ya da özeti tutmadığında | `state` (`mismatch` / `unreadable`), `policy` |
 
 Uygulama build'inde analitik yapılandırması yok: olaylar cihazda kalır (`PJA.events()`). Uygulamada analitik açılacaksa App Privacy yanıtları bir kez daha değişir.
 
@@ -180,6 +184,8 @@ Teklif başına tamamlama oranı için: `ad_completed` içinde `rewarded = true`
 - [ ] **Çocuklara yönelik mi?** Uygulama Kids kategorisine konmamalı; konursa bu reklam kurulumu uygun olmaz. Çocuklara yönelik sayılacaksa `tagForChildDirectedTreatment` gerekir ve gelir düşer
 - [ ] **Bölüm denemesi başına bir reklamla geri alma:** Bölüm yeniden başlatılınca hak yenileniyor. Daha sıkı olması isteniyorsa (bölüm numarası başına bir) söyle
 - [ ] **KVKK için onay hedeflemesi** (Bölüm 3)
+- [ ] **Satın alma eklentisi, ürün kimlikleri, fiyatlar ve jeton miktarları** (Bölüm 12)
+- [ ] **Kayıt özeti tutmazsa ne olsun?** Şu an `flag`: temizlenmiş kayıtla devam et ve `save_integrity` gönder. Seçenekler `src/game.js`'te `ON_MISMATCH`: `flag`, `ignore`, `reset`. `reset` önermiyorum: kayıt ile özeti iki ayrı yazım olduğu için arada kapanan uygulama da uyuşmazlık gibi görünür ve masum oyuncunun ilerlemesi silinir
 
 ## 10. GSAP lisansı
 
@@ -195,3 +201,64 @@ Planın notu burada duruyor, çünkü reklam ve uygulama içi satışla birlikte
 - `AndroidManifest.xml`'e `com.google.android.gms.ads.APPLICATION_ID`
 - Play Console: "Reklam içerir" → Evet, Data safety formu, reklam kimliği beyanı
 - Gerçek parayla satış için Google Play Billing
+
+## 12. Uygulama içi satın alma
+
+### Bugün ne var
+- `src/iap.js` (`window.IAP`) ve markette dört ürün: 300, 800 ve 2000 jeton (tüketilir) ile **Reklamsız oyna** (kalıcı). "Satın alımları geri yükle" düğmesi markette.
+- Arkasında yalnızca **test mağazası** var: para almaz, App Store'a bağlanmaz ve kartında bunu yazar. Fiyat yerinde `TEST` görünür.
+- **Gerçek StoreKit sürücüsü yazılmadı.** Aşağıdaki iki karar bekleniyor: eklenti ve ürünler. Karar gelince yalnızca `src/iap.js` içindeki `testStore` değişir; market, teslim mantığı ve testler aynı kalır.
+- Web'de satın alma yok.
+
+### Para güvenliği için kodda duranlar
+- **Önce ödeme, sonra teslim.** Mağaza "ödendi" dediği anda satın alma `pj-iap` içinde bekleyenlere yazılır. Oyun jetonu, satın alma kimliğiyle **aynı kayda** yazar (`save.iapSeen`). Uygulama ikisinin arasında kapanırsa hiçbir şey kaybolmaz ve hiçbir şey iki kez verilmez; bekleyenler açılışta teslim edilir.
+- Mağaza kartı açıkken işlem kilidi tutulur: ikinci alım, jeton harcaması ya da ödül işlenmez.
+- **Build koruması:** test mağazası bedava verdiği için gerçek reklam birimleriyle aynı build'e giremez. `testing: false` iken build şu hatayla durur: `iap: the test store gives purchases away…`. Yayın build'i almak için ya gerçek sürücü bağlanmış olmalı ya da `src/iap.config.json`'da `"mode": "off"` yazmalı (satın alma tümüyle gizlenir).
+
+### KARAR 1: eklenti
+
+İkisi de Capacitor 8, iOS 15 ve Swift Package Manager ile uyumlu (npm paketleri incelendi, kurulmadı).
+
+| | **A) `@capgo/native-purchases` 8.9.10** | **B) `@revenuecat/purchases-capacitor` 14.1.0** |
+| --- | --- | --- |
+| Nasıl çalışır | Doğrudan StoreKit 2. İşlem imzasını cihazda işletim sistemi doğrular | RevenueCat'in sunucusu makbuzu doğrular, hak sahipliğini tutar |
+| Hesap ve anahtar | Gerekmez | RevenueCat hesabı ve SDK anahtarı gerekir (anahtar `src/iap.config.local.json` gibi yerel bir dosyaya) |
+| İnternetsiz | Satın alınmış ürünler cihazda bilinir | Hak sahipliği önbellekten okunur |
+| Ek veri akışı | Yok: App Privacy yanıtları bu yüzden değişmez | Satın alma geçmişi RevenueCat'e gider: App Privacy'ye "Purchases" eklenir |
+| Ücret | Yok | Belirli bir aylık gelire kadar ücretsiz, sonrası gelirden pay. Güncel fiyatına bak |
+| Artısı | En az parça, en az bağımlılık | Gelir paneli, iade takibi, ileride Android ile ortak makbuz doğrulama |
+| Eksisi | Lisans MPL-2.0; paketin `Package.swift`'i kurulu Xcode SDK'sına bakarak kendini ayarlıyor (alışılmadık) | Üçüncü taraf servise bağımlılık |
+
+`cordova-plugin-purchase` elendi: Cordova eklentisi, bizim SPM tabanlı projede riskli.
+
+**Önerim A.** Oyunun kendi sunucusu yok ve jeton zaten cihazda duruyor; sunucu taraflı makbuz doğrulama burada kopyaya karşı gerçek bir koruma sağlamıyor (jetonu veren yine uygulama). B, gelir panelini ve iade takibini istiyorsan mantıklı. Adaptör tek dosya olduğu için sonradan geçiş de tek dosyalık iş.
+
+### KARAR 2: ürünler
+
+App Store Connect'te senin yapacakların:
+- [ ] Agreements, Tax, and Banking → **Paid Apps** sözleşmesi, banka ve vergi bilgileri. Bunlar olmadan ürünler sandbox'ta bile gelmez
+- [ ] Dört ürün oluştur. Kimlik önerisi (kimlikler sır değildir, ama oluşturduktan sonra **değiştirilemez**):
+
+| Ürün | Tür | Önerilen kimlik | `iap.config.json` anahtarı |
+| --- | --- | --- | --- |
+| 300 jeton | Consumable | `com.ergogames.fitinbox.coins.s` | `coins_s` |
+| 800 jeton | Consumable | `com.ergogames.fitinbox.coins.m` | `coins_m` |
+| 2000 jeton | Consumable | `com.ergogames.fitinbox.coins.l` | `coins_l` |
+| Reklamsız oyna | Non-Consumable | `com.ergogames.fitinbox.noads` | `noads` |
+
+- [ ] **Fiyatlar ve jeton miktarları senin kararın.** Miktarlar (`src/iap.js` → `CATALOG`) bir öneri. Ölçü: 300 jeton 10 Geri Al, 2000 jeton 66 Geri Al eder; bir bölüm 15–25 jeton kazandırır (`docs/ekonomi-raporu.md`). Fiyat metni koda yazılmaz, mağazadan gelir
+- [ ] Kimlikleri `src/iap.config.json` → `productIds` içine yaz
+- [ ] Her ürün için inceleme ekran görüntüsü ve açıklama (TR/EN)
+
+### Sürücü bağlanınca yapılacaklar (benim işim, kararlardan sonra)
+- `testStore` yerine seçilen eklentiyi saran sürücü; `Info.plist` ya da proje ayarı gerekiyorsa o
+- Tüketilen ürünlerde işlem, jeton yazıldıktan **sonra** kapatılır (`finish`); açılışta kapanmamış işlemler `IAP.deliver` üzerinden teslim edilir. Bunun iskeleti hazır
+- Xcode'da yerel deneme için StoreKit yapılandırma dosyası, sonra TestFlight'ta sandbox hesabıyla deneme
+- "Ask to Buy" ve yarıda kalan ödeme durumları için bekleme mesajı
+- `iap.config.json`'da yeni bir mod (`store`) ve build korumasının buna göre güncellenmesi
+
+### İnceleme için notlar
+- "Satın alımları geri yükle" düğmesi kalıcı ürün olduğu için zorunlu; markette var
+- Reklamsız oyna yalnızca geçiş reklamını kapatır. Ödüllü reklamlar isteğe bağlı kalır; açıklamada böyle yazılmalı
+- "İlerlemeyi sıfırla" satın alınan jetonları da siler ve bunu söyler; Reklamsız oyna kalır
+- Bölüm 10'daki GSAP lisans kararı, gerçek satış açılmadan önce verilmeli
