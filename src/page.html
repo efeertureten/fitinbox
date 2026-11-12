@@ -271,7 +271,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 .card h2 { margin: 0; font: 400 30px/1.05 var(--f-display); color: var(--ink); text-transform: uppercase; text-wrap: balance; text-shadow: 0 3px 0 rgba(24, 33, 61, .14); }
 .card p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.45; text-wrap: pretty; }
 .fail { grid-template-columns: 1fr 1fr; }
-.fail > h2, .fail > .sub, .fail > p, .fail > .btn.ghost { grid-column: 1 / -1; }
+.fail > h2, .fail > .sub, .fail > p, .fail > .btn.ghost, .fail > .btn.ad { grid-column: 1 / -1; }
 .fail h2 { font-size: 32px; }
 .fail .sub { font: 400 15px/1 var(--f-display); text-transform: uppercase; color: #FF6A2F; letter-spacing: .04em; }
 .fail .btn:not(.ghost) { min-height: 66px; padding: 10px 10px 13px; font-size: 16px; line-height: 1.15; text-wrap: balance; }
@@ -281,6 +281,11 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   -webkit-text-stroke: 1.2px var(--line); paint-order: stroke fill; text-shadow: 0 2px 0 var(--line), 0 3px 5px rgba(0, 0, 0, .3); }
 #buyOk { --g1: #A6F59A; --g2: #2CC64A; --lipc: #1A9A3A; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 #buyOk svg { flex: 0 0 auto; filter: drop-shadow(0 2px 0 var(--line)); }
+/* "watch an ad" offers: violet, so they never read as the coin (green) or the main (orange) action */
+.btn.ad { --g1: #CDBDFF; --g2: #7B55F0; --lipc: #4B2BC2; color: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  -webkit-text-stroke: 1.2px var(--line); paint-order: stroke fill; text-shadow: 0 2px 0 var(--line), 0 3px 5px rgba(0, 0, 0, .3); }
+.btn.ad svg { flex: 0 0 auto; width: 24px; height: 24px; filter: drop-shadow(0 2px 0 var(--line)); }
+.fail .btn.ad { min-height: 56px; }
 .btn:disabled { filter: grayscale(.85); opacity: .6; cursor: default; }
 .btn.ghost { border: 0; background: none; box-shadow: none; color: var(--ink-2); padding: 8px; cursor: pointer; font: 700 15px/1.2 var(--f-ui);
   text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: rgba(70, 85, 122, .35); }
@@ -1157,6 +1162,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <h2 id="failTitle">Out of Space!</h2>
       <div class="sub">KAPILAR TIKANDI</div>
       <p id="failText">Sıradaki eşya hiçbir kapıdan giremiyor ve içeride kıpırdayabilen blok kalmadı.</p>
+      <button class="btn ad" id="fAd" type="button" hidden></button>
       <button class="btn primary" id="fUndo" type="button">Son hamleyi geri al</button>
       <button class="btn" id="fRestart" type="button">Bölümü baştan başlat</button>
       <button class="btn ghost" id="fClose" type="button">Kapat, booster ile dene</button>
@@ -1242,6 +1248,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <h2 id="buyTitle">Hakkın bitti</h2>
       <p id="buyText"></p>
       <button class="btn primary" id="buyOk" type="button">Satın al</button>
+      <button class="btn ad" id="buyAd" type="button" hidden></button>
       <button class="btn ghost" id="buyNo" type="button">Vazgeç</button>
     </div>
   </div>
@@ -1252,6 +1259,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <button class="btn set-row" id="setSound" type="button"></button>
       <button class="btn set-row" id="setHaptics" type="button"></button>
       <button class="btn set-row" id="setTips" type="button">El ipuçlarını yeniden göster</button>
+      <button class="btn set-row" id="setPrivacy" type="button" hidden>Reklam gizlilik seçenekleri</button>
       <button class="btn set-row danger" id="setReset" type="button">İlerlemeyi sıfırla</button>
       <button class="btn primary" id="setClose" type="button">Tamam</button>
     </div>

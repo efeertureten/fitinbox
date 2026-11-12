@@ -277,7 +277,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 .card h2 { margin: 0; font: 400 30px/1.05 var(--f-display); color: var(--ink); text-transform: uppercase; text-wrap: balance; text-shadow: 0 3px 0 rgba(24, 33, 61, .14); }
 .card p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.45; text-wrap: pretty; }
 .fail { grid-template-columns: 1fr 1fr; }
-.fail > h2, .fail > .sub, .fail > p, .fail > .btn.ghost { grid-column: 1 / -1; }
+.fail > h2, .fail > .sub, .fail > p, .fail > .btn.ghost, .fail > .btn.ad { grid-column: 1 / -1; }
 .fail h2 { font-size: 32px; }
 .fail .sub { font: 400 15px/1 var(--f-display); text-transform: uppercase; color: #FF6A2F; letter-spacing: .04em; }
 .fail .btn:not(.ghost) { min-height: 66px; padding: 10px 10px 13px; font-size: 16px; line-height: 1.15; text-wrap: balance; }
@@ -287,6 +287,11 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   -webkit-text-stroke: 1.2px var(--line); paint-order: stroke fill; text-shadow: 0 2px 0 var(--line), 0 3px 5px rgba(0, 0, 0, .3); }
 #buyOk { --g1: #A6F59A; --g2: #2CC64A; --lipc: #1A9A3A; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 #buyOk svg { flex: 0 0 auto; filter: drop-shadow(0 2px 0 var(--line)); }
+/* "watch an ad" offers: violet, so they never read as the coin (green) or the main (orange) action */
+.btn.ad { --g1: #CDBDFF; --g2: #7B55F0; --lipc: #4B2BC2; color: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  -webkit-text-stroke: 1.2px var(--line); paint-order: stroke fill; text-shadow: 0 2px 0 var(--line), 0 3px 5px rgba(0, 0, 0, .3); }
+.btn.ad svg { flex: 0 0 auto; width: 24px; height: 24px; filter: drop-shadow(0 2px 0 var(--line)); }
+.fail .btn.ad { min-height: 56px; }
 .btn:disabled { filter: grayscale(.85); opacity: .6; cursor: default; }
 .btn.ghost { border: 0; background: none; box-shadow: none; color: var(--ink-2); padding: 8px; cursor: pointer; font: 700 15px/1.2 var(--f-ui);
   text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: rgba(70, 85, 122, .35); }
@@ -1164,6 +1169,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <h2 id="failTitle">Out of Space!</h2>
       <div class="sub">KAPILAR TIKANDI</div>
       <p id="failText">Sıradaki eşya hiçbir kapıdan giremiyor ve içeride kıpırdayabilen blok kalmadı.</p>
+      <button class="btn ad" id="fAd" type="button" hidden></button>
       <button class="btn primary" id="fUndo" type="button">Son hamleyi geri al</button>
       <button class="btn" id="fRestart" type="button">Bölümü baştan başlat</button>
       <button class="btn ghost" id="fClose" type="button">Kapat, booster ile dene</button>
@@ -1249,6 +1255,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <h2 id="buyTitle">Hakkın bitti</h2>
       <p id="buyText"></p>
       <button class="btn primary" id="buyOk" type="button">Satın al</button>
+      <button class="btn ad" id="buyAd" type="button" hidden></button>
       <button class="btn ghost" id="buyNo" type="button">Vazgeç</button>
     </div>
   </div>
@@ -1259,6 +1266,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <button class="btn set-row" id="setSound" type="button"></button>
       <button class="btn set-row" id="setHaptics" type="button"></button>
       <button class="btn set-row" id="setTips" type="button">El ipuçlarını yeniden göster</button>
+      <button class="btn set-row" id="setPrivacy" type="button" hidden>Reklam gizlilik seçenekleri</button>
       <button class="btn set-row danger" id="setReset" type="button">İlerlemeyi sıfırla</button>
       <button class="btn primary" id="setClose" type="button">Tamam</button>
     </div>
@@ -2972,7 +2980,8 @@ window.Native.ready(function () {
   /* ---------- state ---------- */
   const G = {
     idx: 0, level: null, st: null, queue: [], undo: [], boost: Object.assign({}, BOOSTERS),
-    moves: 0, boostersUsed: 0, powerUsed: 0, t0: null, screen: 'home', nextId: 5000, mode: 'idle', selected: false, busy: 0, won: false, failOpen: false
+    moves: 0, boostersUsed: 0, powerUsed: 0, t0: null, screen: 'home', nextId: 5000, mode: 'idle', selected: false, busy: 0, won: false, failOpen: false,
+    adUndo: false   // this level's one ad-paid undo has been used
   };
   window.__pj = { G, E };
 
@@ -4236,6 +4245,11 @@ window.Native.ready(function () {
     if (!G.undo.length) { toast('Geri alınacak hamle yok.', 2000, 'warn'); sfx.deny(); return; }
     if (boostLeft('undo') <= 0) { offerBoost('undo'); return; }
     useBoost('undo');
+    undoMove();
+  }
+  /* source 'ad': a rewarded ad paid for this one, so no booster is spent */
+  function undoMove(source) {
+    if (source) { PJA.booster('undo', source); G.boostersUsed++; }
     const snap = G.undo.pop();
     G.st.blocks = E.cloneBlocks(snap.blocks); G.queue = snap.queue.slice(); G.nextId = snap.nextId; G.moves = snap.moves;
     G.mode = 'idle'; G.selected = false;
@@ -4844,16 +4858,45 @@ window.Native.ready(function () {
     G.boostersUsed++;
     if (k !== 'undo') G.powerUsed++;
   }
-  let buyKind = null;
+  let buyKind = null, buyNote = '';
   function offerBoost(k) {
-    buyKind = k;
-    const price = PRICES[k], can = save.coins >= price;
-    PJA.offer(k, can);
+    buyKind = k; buyNote = ''; adOffered.delete('booster_' + k);
+    PJA.offer(k, save.coins >= PRICES[k]);
+    renderBuy();
+    el.buyOv.hidden = false; sfx.pop();
+  }
+  function renderBuy() {
+    const k = buyKind, price = PRICES[k], can = save.coins >= price, ad = !can && Ads.canOffer(G.idx + 1);
     $('#buyTitle').textContent = `${BOOST_NAME[k]} hakkın bitti`;
-    $('#buyText').textContent = can ? `${price} jetonla 1 ${BOOST_NAME[k]} al. Jetonun: ${save.coins}.` : `Yeterli jetonun yok: ${price} gerekiyor, sende ${save.coins} var. Bölüm bitirerek jeton kazanırsın.`;
+    $('#buyText').textContent = buyNote || (can ? `${price} jetonla 1 ${BOOST_NAME[k]} al. Jetonun: ${save.coins}.`
+      : `Yeterli jetonun yok: ${price} gerekiyor, sende ${save.coins} var. ` + (ad ? `Kısa bir reklam izleyerek 1 ${BOOST_NAME[k]} kazanabilirsin.` : 'Bölüm bitirerek jeton kazanırsın.'));
     $('#buyIcon').innerHTML = boosterOrb(k);
     const b = $('#buyOk'); b.disabled = !can; b.innerHTML = `${coinSVG(20)} ${price} jetonla al`;
-    el.buyOv.hidden = false; sfx.pop();
+    adButton($('#buyAd'), 'booster_' + k, ad, `Reklam izle: +1 ${BOOST_NAME[k]}`);
+  }
+
+  /* ---------- rewarded ads: a button is drawn only while Ads.canOffer() allows it, the reward is given only on rewarded:true ---------- */
+  const AD_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="4" fill="#fff" stroke="#18213D" stroke-width="2"/><path d="M10 8.6v6.8l5.6-3.4z" fill="#7B55F0" stroke="#18213D" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  const adOffered = new Set();   // placements already reported as ad_offer for the overlay that is open
+  let adBusy = false;
+  function adButton(btn, placement, show, label) {
+    btn.hidden = !show;
+    if (!show) return;
+    btn.innerHTML = `${AD_ICO}<span>${label}</span>`;
+    if (!adOffered.has(placement)) { adOffered.add(placement); Ads.offer(placement); }
+  }
+  function refreshAdOffers() { if (!el.buyOv.hidden && buyKind) renderBuy(); if (!el.failOv.hidden) renderFail(); }
+  Ads.onChange(refreshAdOffers);
+  function watchAd(placement, onReward, onNoReward) {
+    if (adBusy) return;
+    adBusy = true;
+    pauseClock(); sfx.suspend();
+    Ads.showRewarded(placement).then(r => {
+      adBusy = false; sfx.resume();
+      if (pauseOv.hidden && el.helpOv.hidden) resumeClock();
+      if (r.rewarded) onReward();
+      else onNoReward(r.reason === 'dismissed' ? 'Reklam bitmeden kapandı, bu yüzden ödül verilmedi.' : 'Reklam şu an açılamadı. Biraz sonra yeniden dene.');
+    });
   }
   function buyBoost(k) {
     const price = PRICES[k];
@@ -5047,6 +5090,8 @@ window.Native.ready(function () {
     setTab(tab || 'home');
     updateHome(opts.fromCoins);
     fitHomeCamera();
+    /* the ad SDK, its consent form and the tracking prompt wait until ads can actually appear, and only ever open on the home screen */
+    if (save.unlocked >= Ads.MIN_LEVEL) setTimeout(() => { if (G.screen === 'home') Ads.initAds(); }, 800);
   }
   function enterPlay(i) {
     G.screen = 'play';
@@ -5147,6 +5192,7 @@ window.Native.ready(function () {
     store.set('pj-level', String(save.unlocked - 1));
     const secs = G.t0 ? (performance.now() - G.t0) / 1000 : 0;
     PJA.levelWin({ stars, coins, first_clear: first, par_moves: target, clock_sec: Math.round(secs) });
+    Ads.levelDone(n);
     const total = G.st.W * G.st.H, pct = Math.round(E.filledCount(G.st) / total * 100), zero = G.level.gapCount === 0;
     $('#resTitle').textContent = stars === 3 ? 'Muhteşem!' : stars === 2 ? 'Harika!' : 'Paketlendi!';
     $('#resFill').textContent = zero ? 'ZERO GAP · %100 DOLU' : `%${pct} DOLU · HEDEF %${Math.round(G.level.targetCells / total * 100)}`;
@@ -5188,11 +5234,20 @@ window.Native.ready(function () {
       gsap.fromTo(s, { x: 0, y: 0, scale: 1, opacity: 1 }, { x: Math.cos(a) * d, y: Math.sin(a) * d, scale: 0.2, opacity: 0, duration: 0.6, ease: 'power2.out', onComplete: () => s.remove() });
     }
   }
+  let leaving = false;
   function leaveResult(replay) {
     if (!resReady && resTl) { resTl.progress(1); return; }
-    const before = +el.result.dataset.coinsBefore || save.coins;
-    el.result.hidden = true;
-    if (replay) enterPlay(G.idx); else showHome('home', { fromCoins: before });
+    if (leaving) return;
+    const go = () => {
+      leaving = false;
+      const before = +el.result.dataset.coinsBefore || save.coins;
+      el.result.hidden = true;
+      if (replay) enterPlay(G.idx); else showHome('home', { fromCoins: before });
+    };
+    /* the only interstitial slot: the result has been read and tapped away, the next screen has not started */
+    if (!Ads.interstitialDue(G.idx + 1)) { go(); return; }
+    leaving = true; sfx.suspend();
+    Ads.showInterstitial('level_end').then(() => { sfx.resume(); go(); });
   }
 
   /* ======================================================================
@@ -5353,7 +5408,8 @@ window.Native.ready(function () {
     const k = b.dataset.buy, before = save.coins;
     if (buyBoost(k)) { toast(`+1 ${BOOST_NAME[k]} yedeğe eklendi.`); renderShop(); animateCount($('#hCoins'), before, save.coins, 500); }
   });
-  $('#btnSettings').addEventListener('click', () => { sfx.unlock(); setSoundIcon(); setHapticsIcon(); $('#setReset').dataset.armed = ''; $('#setReset').textContent = 'İlerlemeyi sıfırla'; el.settingsOv.hidden = false; });
+  $('#btnSettings').addEventListener('click', () => { sfx.unlock(); setSoundIcon(); setHapticsIcon(); $('#setReset').dataset.armed = ''; $('#setReset').textContent = 'İlerlemeyi sıfırla'; $('#setPrivacy').hidden = !Ads.privacyOptionsRequired(); el.settingsOv.hidden = false; });
+  $('#setPrivacy').addEventListener('click', () => { el.settingsOv.hidden = true; Ads.showPrivacyOptions(); });
   $('#setClose').addEventListener('click', () => { el.settingsOv.hidden = true; });
   el.settingsOv.addEventListener('click', e => { if (e.target === el.settingsOv) el.settingsOv.hidden = true; });
   $('#setTips').addEventListener('click', () => { resetTuts(); toast('El ipuçları 1, 2, 4, 21, 36 ve 61. bölümlerde yeniden görünecek.', 3000); });
@@ -5366,7 +5422,19 @@ window.Native.ready(function () {
   });
   $('#buyOk').addEventListener('click', () => {
     if (!buyKind) return;
-    if (buyBoost(buyKind)) { el.buyOv.hidden = true; updateHUD(); toast(`+1 ${BOOST_NAME[buyKind]} alındı. Kullanmak için tekrar dokun.`); }
+    if (buyBoost(buyKind)) { el.buyOv.hidden = true; updateHUD(); refreshAdOffers(); toast(`+1 ${BOOST_NAME[buyKind]} alındı. Kullanmak için tekrar dokun.`); }
+  });
+  $('#buyAd').addEventListener('click', () => {
+    const k = buyKind; if (!k) return;
+    watchAd('booster_' + k, () => {
+      save.extras[k] = (save.extras[k] || 0) + 1; persist();
+      el.buyOv.hidden = true; updateHUD(); refreshAdOffers(); sfx.coin();
+      toast(`+1 ${BOOST_NAME[k]} kazandın. Kullanmak için tekrar dokun.`);
+    }, note => { buyNote = note; renderBuy(); });
+  });
+  $('#fAd').addEventListener('click', () => {
+    if (G.adUndo) return;
+    watchAd('fail_undo', () => { G.adUndo = true; undoMove('ad'); }, note => { failNote = note; renderFail(); });
   });
   $('#buyNo').addEventListener('click', () => { el.buyOv.hidden = true; });
   el.buyOv.addEventListener('click', e => { if (e.target === el.buyOv) el.buyOv.hidden = true; });
@@ -5414,6 +5482,7 @@ window.Native.ready(function () {
     if (G.screen === 'play' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
   });
 
+  let failBase = '', failNote = '';
   function openFail(full) {
     if (G.failOpen) return;
     G.failOpen = true;
@@ -5423,10 +5492,17 @@ window.Native.ready(function () {
     if (full) txt = 'Bavul doldu ama kuyrukta eşya kaldı. Havluları sıkıştırmak ya da Vakum kullanmak yer açar.';
     else if (head && head.type === 'cap') txt = 'Kapak sırada ama takı kutusu yerine oturmuyor ve hiçbir eşya kıpırdayamıyor.';
     else if (G.level.gapCount > 0) txt = 'Yer var ama dağınık: sıradaki eşya hiçbir kapıdan giremiyor ve içeride kıpırdayabilen eşya kalmadı.';
-    $('#failText').textContent = txt;
-    $('#fUndo').textContent = boostLeft('undo') > 0 && G.undo.length ? `Son hamleyi geri al (${boostLeft('undo')})` : G.undo.length ? `Geri al (${PRICES.undo} jeton)` : 'Geri alınacak hamle yok';
-    $('#fUndo').disabled = !G.undo.length;
+    failBase = txt; failNote = ''; adOffered.delete('fail_undo');
+    renderFail();
     el.failOv.hidden = false; sfx.fail(); haptic([30, 60, 30]);
+  }
+  function renderFail() {
+    const left = boostLeft('undo'), can = G.undo.length > 0;
+    $('#failText').textContent = failNote || failBase;
+    $('#fUndo').textContent = left > 0 && can ? `Son hamleyi geri al (${left})` : can ? `Geri al (${PRICES.undo} jeton)` : 'Geri alınacak hamle yok';
+    $('#fUndo').disabled = !can;
+    /* the free "continue": only when no undo is left, and once per level */
+    adButton($('#fAd'), 'fail_undo', can && left <= 0 && !G.adUndo && Ads.canOffer(G.idx + 1), 'Reklam izle: son hamleyi geri al');
   }
   function closeFail() { el.failOv.hidden = true; G.failOpen = false; }
 
@@ -5549,7 +5625,7 @@ window.Native.ready(function () {
     G.st = { W: lv.W, H: lv.H, gates: lv.gates, blocks: E.cloneBlocks(lv.initial) };
     G.queue = lv.queue.slice(); G.undo = []; G.boost = Object.assign({}, BOOSTERS, lv.cfg.boosters || {});
     PJA.levelStart({ level: i + 1, tier: lv.cfg.tier, grid: lv.W + 'x' + lv.H, gaps: lv.gapCount, queue: lv.queue.length });
-    G.moves = 0; G.boostersUsed = 0; G.powerUsed = 0; G.t0 = null; G.nextId = 5000; G.mode = 'idle'; G.selected = false; G.busy = 0; G.won = false;
+    G.moves = 0; G.boostersUsed = 0; G.powerUsed = 0; G.t0 = null; G.nextId = 5000; G.mode = 'idle'; G.selected = false; G.busy = 0; G.won = false; G.adUndo = false;
     lastHeadId = null; closeFail(); el.buyOv.hidden = true; el.shakePick.hidden = true; hideGhost();
     root.rotation.set(0, 0, 0); root.position.set(0, 0, 0); root.scale.set(1, 1, 1);
     clearMeshes();
@@ -5654,9 +5730,10 @@ window.Native.ready(function () {
   window.__pj.refresh = () => { syncAll(false); renderQueue(); afterAction(); };
   window.__pj.save = () => save; window.__pj.showHome = (t) => showHome(t); window.__pj.enterPlay = i => enterPlay(i);
   window.__pj.tut = tut; window.__pj.lane = () => lane; window.__pj.tryTut = tryTut; window.__pj.planTut = planTut; window.__pj.resetTuts = resetTuts; window.__pj.screenOfPoint = p => toScreen(p, app.getBoundingClientRect(), canvas.getBoundingClientRect());
-  window.__pj.autoplay = function (speed) {
+  window.__pj.openFail = full => openFail(full);
+  window.__pj.autoplay = function (speed, maxSteps) {
     speed = speed || 1;
-    const sol = G.level.solution.slice();
+    const sol = G.level.solution.slice(0, maxSteps || undefined);
     loadLevel(G.idx);
     let i = 0;
     const step = () => {

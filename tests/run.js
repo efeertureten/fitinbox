@@ -724,6 +724,166 @@ async function runEngine(engine) {
   check('SDK hiç yanıt vermezse ekran geri veriliyor, ödül yok', s.res.rewarded === false && s.res.reason === 'no_show' && s.showing === null && s.ms > 7000 && s.ms < 12000, s);
   await clean(p); await ctx.close();
 
+  /* ---------- ads in the game: real taps on the offers ---------- */
+  const BROKE = { stars: {}, best: {}, coins: 0, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 12 };
+  const seedFor = (save, extra) => Object.assign({ 'pj-seen-help': '1', 'pj-save-v1': JSON.stringify(save) }, extra || {});
+  const shown = (page, sels) => page.evaluate(list => Object.fromEntries(list.map(sel => {
+    const n = document.querySelector(sel); return [sel, !!n && !n.hidden && n.getBoundingClientRect().width > 0];
+  })), sels);
+  const rewardedShows = page => page.evaluate(() => window.__native.ads.log.filter(x => x === 'show:rewarded').length);
+  /* tap an ad button, then end the ad the way a player would */
+  const tapAd = async (page, sel, how) => {
+    await page.tap(sel); await sleep(150);
+    const showing = await page.evaluate(() => Ads.state().showing);
+    await page.evaluate(h => window.__native.ads.close(h), how);
+    await sleep(how === 'skip' ? 950 : 300);   // a closed ad waits out the reward grace period
+    return showing;
+  };
+  const outOf = (page, kind) => page.evaluate(k => { __pj.G.boost[k] = 0; }, kind);
+  const fewMoves = async page => {
+    await page.evaluate(() => { __pj.autoplay(8, 2); });
+    await page.waitForFunction(() => __pj.G.undo.length >= 2 && __pj.G.busy === 0, null, { timeout: 60000 });
+    await sleep(200);
+  };
+
+  section('[A7] Oyunda: SDK ne zaman başlıyor');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(Object.assign({}, BROKE, { unlocked: 5 })) });
+  await sleep(1200);
+  s = await p.evaluate(() => window.__native.ads.log.slice());
+  check('5. bölümdeki oyuncuda SDK, onay ve izin ekranı yok', s.length === 0, s);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(BROKE), before: SKEW });
+  await sleep(1200);
+  s = await p.evaluate(() => ({ log: window.__native.ads.log.slice(), st: Ads.state(), screen: __pj.G.screen }));
+  check('6. bölüme ulaşan oyuncuda SDK ana ekranda kendiliğinden başlıyor', s.screen === 'home' && s.log.includes('initialize') && s.st.phase === 'ready' && s.st.rewarded, s);
+  await p.tap('#btnSettings'); await sleep(200);
+  s = await shown(p, ['#setPrivacy', '#setTips']);
+  check('onay gerekmiyorsa Ayarlar\'da gizlilik satırı yok', s['#setPrivacy'] === false && s['#setTips'] === true, s);
+  await p.tap('#setClose'); await sleep(150);
+
+  section('[A8] Oyunda: booster için reklam');
+  await p.evaluate(() => { __pj.enterPlay(2); });
+  await playReady(p); await sleep(300);
+  await outOf(p, 'vac');
+  await p.tap('#bVac'); await sleep(250);
+  s = Object.assign(await shown(p, ['#buyOv', '#buyAd']), { text: await p.textContent('#buyText') });
+  check('3. bölümde jeton yetmese de reklam teklifi yok', s['#buyOv'] === true && s['#buyAd'] === false && /Bölüm bitirerek/.test(s.text), s);
+  await p.tap('#buyNo'); await sleep(150);
+  await p.evaluate(() => { __pj.enterPlay(6); });
+  await playReady(p); await sleep(300);
+  await outOf(p, 'vac');
+  await p.tap('#bVac'); await sleep(250);
+  s = Object.assign(await shown(p, ['#buyOv', '#buyAd']), { ad: await p.textContent('#buyAd'), text: await p.textContent('#buyText'), ok: await p.isDisabled('#buyOk') });
+  check('7. bölümde jeton yetmeyince "Reklam izle: +1 Vakum"', s['#buyAd'] === true && s.ad.trim() === 'Reklam izle: +1 Vakum' && /reklam izleyerek 1 Vakum/.test(s.text) && s.ok === true, s);
+  await p.screenshot({ path: path.join(out, 'reklam-booster.png') });
+  let showing = await tapAd(p, '#buyAd', 'skip');
+  s = Object.assign(await shown(p, ['#buyOv']), await p.evaluate(() => ({ vac: __pj.save().extras.vac, left: __pj.G.boost.vac, coins: __pj.save().coins, text: document.getElementById('buyText').textContent })));
+  check('reklam izlenmeden kapatılınca booster verilmedi, nedeni yazıyor', showing === 'rewarded' && s.vac === 0 && s.left === 0 && s.coins === 0 && s['#buyOv'] === true && /ödül verilmedi/.test(s.text), s);
+  await p.waitForFunction(() => !document.getElementById('buyAd').hidden, null, { timeout: 5000 });
+  let before = await rewardedShows(p);
+  await p.evaluate(() => { const b = document.getElementById('buyAd'); b.click(); b.click(); b.click(); });
+  await sleep(150);
+  check('düğmeye art arda basınca tek reklam açılıyor', (await rewardedShows(p)) === before + 1, await rewardedShows(p));
+  await p.evaluate(() => window.__native.ads.close('earn')); await sleep(300);
+  s = Object.assign(await shown(p, ['#buyOv']), await p.evaluate(() => ({ vac: __pj.save().extras.vac, badge: document.getElementById('nVac').textContent, coins: __pj.save().coins,
+    stored: JSON.parse(window.__native.prefs.get('pj-save-v1')).extras.vac, day: JSON.parse(localStorage.getItem('pj-ads')).rewarded })));
+  check('reklam sonuna kadar izlenince tam +1 Vakum, jeton harcanmadı', s.vac === 1 && s.stored === 1 && s.badge === '1' && s.coins === 0 && s['#buyOv'] === false && s.day === 1, s);
+  s = await adEvents(p);
+  check('olaylar: ad_offer, ad_shown, ad_completed (false sonra true)', ['ad_offer:booster_vac', 'ad_shown:booster_vac', 'ad_completed:booster_vac:false', 'ad_completed:booster_vac:true'].every(x => s.includes(x)) && s.filter(x => x === 'ad_offer:booster_vac').length === 1, s);
+  await p.evaluate(() => { __pj.save().coins = 500; });
+  await outOf(p, 'shake');
+  await p.tap('#bShake'); await sleep(250);
+  s = Object.assign(await shown(p, ['#buyOv', '#buyAd']), { ok: await p.isDisabled('#buyOk') });
+  check('jeton yetiyorsa reklam teklifi yok, jetonla alım açık', s['#buyOv'] === true && s['#buyAd'] === false && s.ok === false, s);
+  await p.tap('#buyNo'); await sleep(150);
+  await p.evaluate(() => { __pj.save().coins = 0; });
+
+  section('[A9] Oyunda: Out of Space ekranında reklamla geri alma');
+  await fewMoves(p);
+  await p.evaluate(() => { __pj.openFail(false); }); await sleep(300);
+  s = await shown(p, ['#failOv', '#fAd']);
+  check('geri alma hakkı varken reklam teklifi yok', s['#failOv'] === true && s['#fAd'] === false, s);
+  await p.tap('#fClose'); await sleep(200);
+  await outOf(p, 'undo');
+  await p.evaluate(() => { __pj.openFail(false); }); await sleep(300);
+  s = Object.assign(await shown(p, ['#fAd']), { ad: await p.textContent('#fAd'), undo: await p.textContent('#fUndo') });
+  check('hak bitince "Reklam izle: son hamleyi geri al"', s['#fAd'] === true && s.ad.trim() === 'Reklam izle: son hamleyi geri al' && /30 jeton/.test(s.undo), s);
+  await p.screenshot({ path: path.join(out, 'reklam-fail.png') });
+  before = await p.evaluate(() => ({ undo: __pj.G.undo.length, moves: __pj.G.moves }));
+  showing = await tapAd(p, '#fAd', 'skip');
+  s = Object.assign(await shown(p, ['#failOv']), await p.evaluate(() => ({ undo: __pj.G.undo.length, moves: __pj.G.moves, used: __pj.G.adUndo, text: document.getElementById('failText').textContent })));
+  check('reklam izlenmeden kapatılınca hamle geri alınmadı', showing === 'rewarded' && s.undo === before.undo && s.moves === before.moves && s.used === false && s['#failOv'] === true && /ödül verilmedi/.test(s.text), s);
+  await p.waitForFunction(() => !document.getElementById('fAd').hidden, null, { timeout: 5000 });
+  await tapAd(p, '#fAd', 'earn');
+  s = Object.assign(await shown(p, ['#failOv']), await p.evaluate(() => ({ undo: __pj.G.undo.length, moves: __pj.G.moves, used: __pj.G.adUndo, extras: __pj.save().extras.undo, left: __pj.G.boost.undo,
+    ev: PJA.events().filter(e => e.name === 'booster_use').map(e => e.props.kind + ':' + e.props.source) })));
+  check('reklam izlenince son hamle geri alındı, booster harcanmadı', s.undo === before.undo - 1 && s.moves < before.moves && s.used === true && s.extras === 0 && s.left === 0 && s['#failOv'] === false && s.ev.includes('undo:ad'), s);
+  await p.evaluate(() => { __pj.openFail(false); }); await sleep(300);
+  s = await shown(p, ['#failOv', '#fAd']);
+  check('aynı bölümde ikinci reklamla geri alma yok', s['#failOv'] === true && s['#fAd'] === false, s);
+  await p.tap('#fRestart'); await sleep(400);
+  s = await p.evaluate(() => ({ used: __pj.G.adUndo, moves: __pj.G.moves }));
+  check('bölüm yeniden başlayınca hak yenileniyor', s.used === false && s.moves === 0, s);
+  await clean(p, 'oyun içi reklam oturumunda'); await ctx.close();
+
+  section('[A10] Oyunda: geçiş reklamı yalnızca sonuç ekranından sonra');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(BROKE, { 'pj-ads': JSON.stringify({ day: TODAY, rewarded: 0, since: 2, inters: 0 }) }), before: SKEW });
+  await sleep(1200);
+  await p.evaluate(() => { window.__skew = 300000; });   // well past the start-up quiet period
+  await autoWin(p, 6);
+  s = await p.evaluate(() => ({ log: window.__native.ads.log.filter(x => x.startsWith('show')), since: Ads.state().since, screen: __pj.G.screen }));
+  check('bölüm boyunca ve kazanma anında reklam açılmadı', s.log.length === 0 && s.since === 3 && s.screen === 'result', s);
+  await p.tap('#resTitle'); await sleep(250);
+  if (!(await p.evaluate(() => Ads.state().showing))) { await p.tap('#resTitle'); await sleep(250); }   // the first tap may only finish the result animation
+  s = await p.evaluate(() => ({ showing: Ads.state().showing, screen: __pj.G.screen, result: !document.getElementById('result').hidden }));
+  check('sonuç ekranı geçilince geçiş reklamı açıldı, oyun bekliyor', s.showing === 'interstitial' && s.screen === 'result' && s.result === true, s);
+  await p.evaluate(() => { document.getElementById('resTitle').click(); }); await sleep(100);
+  check('reklam açıkken dokunmak ikinci reklam açmıyor', (await p.evaluate(() => window.__native.ads.log.filter(x => x === 'show:interstitial').length)) === 1);
+  await p.evaluate(() => window.__native.ads.close()); await sleep(400);
+  s = await p.evaluate(() => ({ screen: __pj.G.screen, since: Ads.state().since, ev: PJA.events().filter(e => e.name.startsWith('ad_')).map(e => e.name + ':' + e.props.placement + ':' + e.props.format) }));
+  check('reklam kapanınca ana ekran, sayaç sıfır', s.screen === 'home' && s.since === 0 && s.ev.includes('ad_shown:level_end:interstitial') && s.ev.includes('ad_completed:level_end:interstitial'), s);
+  await p.evaluate(() => { window.__skew = 900000; });
+  await autoWin(p, 7);
+  await p.tap('#resTitle'); await sleep(300);
+  if ((await p.evaluate(() => __pj.G.screen)) === 'result') { await p.tap('#resTitle'); await sleep(300); }
+  s = await p.evaluate(() => ({ screen: __pj.G.screen, n: window.__native.ads.log.filter(x => x === 'show:interstitial').length, since: Ads.state().since }));
+  check('hemen sonraki bölümde geçiş reklamı yok (art arda değil)', s.screen === 'home' && s.n === 1 && s.since === 1, s);
+  await clean(p, 'geçiş reklamı oturumunda'); await ctx.close();
+
+  section('[A11] Oyunda: gizlilik seçenekleri ve küçük ekran');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(BROKE), opts: { ads: { consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'UNKNOWN' } } } });
+  await sleep(1200);
+  await p.tap('#btnSettings'); await sleep(200);
+  s = await shown(p, ['#setPrivacy']);
+  check('onay alınan oyuncuya Ayarlar\'da "Reklam gizlilik seçenekleri"', s['#setPrivacy'] === true, s);
+  await p.screenshot({ path: path.join(out, 'ayarlar-gizlilik.png') });
+  await p.tap('#setPrivacy'); await sleep(200);
+  s = Object.assign(await shown(p, ['#settingsOv']), { log: await p.evaluate(() => window.__native.ads.log.slice()) });
+  check('satır UMP gizlilik formunu açıyor', s.log.includes('showPrivacyOptionsForm') && s['#settingsOv'] === false, s);
+  await clean(p); await ctx.close();
+  ctx = await newContext(PHONES.se);
+  p = await launch(ctx, { seed: seedFor(BROKE) });
+  await sleep(1200);
+  await p.evaluate(() => { __pj.enterPlay(6); });
+  await playReady(p); await sleep(300);
+  await outOf(p, 'vac');
+  await p.tap('#bVac'); await sleep(300);
+  s = await fits(p, ['#buyOk', '#buyAd', '#buyNo']);
+  check('375×667 reklamlı satın alma kartı sığıyor', !s.over && s.off.length === 0, s);
+  await p.screenshot({ path: path.join(out, 'reklam-booster-se.png') });
+  await p.tap('#buyNo'); await sleep(150);
+  await fewMoves(p);
+  await outOf(p, 'undo');
+  await p.evaluate(() => { __pj.openFail(false); }); await sleep(300);
+  s = await fits(p, ['#fAd', '#fUndo', '#fRestart', '#fClose']);
+  check('375×667 reklamlı Out of Space kartı sığıyor', !s.over && s.off.length === 0, s);
+  await p.screenshot({ path: path.join(out, 'reklam-fail-se.png') });
+  await clean(p, '375×667 reklam ekranlarında'); await ctx.close();
+
   section('[12] İnternet');
   check('uygulama hiçbir dış adrese istek yapmadı', externals.length === 0, externals.slice(0, 5));
 
@@ -770,6 +930,18 @@ async function runEngine(engine) {
     }));
     await p.evaluate(() => { Ads.levelDone(50); });
     check('web: reklam katmanı kapalı, her çağrı sessizce "reklam yok" diyor', s.st.phase === 'off' && s.cfg === 'undefined' && s.offer === false && s.due === false && s.init === 'off' && s.rew.rewarded === false && s.inter.shown === false && s.privacy === false, s);
+    if (await p.$('.pja-note [data-a=ok]')) await p.tap('.pja-note [data-a=ok]');   // the playtest notice sits over the booster row
+    await p.evaluate(() => { __pj.enterPlay(44); });
+    await p.waitForFunction(() => __pj.G.screen === 'play' && __pj.G.busy === 0, null, { timeout: 30000 });
+    await sleep(1800);                                                                // level 45 opens with its "ZOR BÖLÜM" card
+    await p.evaluate(() => { __pj.save().coins = 0; __pj.G.boost.vac = 0; __pj.G.boost.undo = 0; });
+    await p.tap('#bVac'); await sleep(250);
+    s = Object.assign(await shown(p, ['#buyOv', '#buyAd']), { text: await p.textContent('#buyText') });
+    check('web: jeton yetmeyince satın alma kartında reklam düğmesi yok', s['#buyOv'] === true && s['#buyAd'] === false && /Bölüm bitirerek/.test(s.text), s);
+    await p.tap('#buyNo'); await sleep(150);
+    await p.evaluate(() => { __pj.openFail(false); }); await sleep(300);
+    s = await shown(p, ['#failOv', '#fAd', '#fRestart']);
+    check('web: Out of Space kartında reklam düğmesi yok', s['#failOv'] === true && s['#fAd'] === false && s['#fRestart'] === true, s);
     check('web: pj-ads yazılmıyor', (await p.evaluate(() => localStorage.getItem('pj-ads'))) === null);
     check('web: reklam çağrılarında konsol temiz', p.errs.length === 0, p.errs);
     await p.close(); await webCtx.close(); web.server.close();
