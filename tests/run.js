@@ -59,15 +59,53 @@ const STUBS = [
   path.join(CAP, 'app', 'ios', 'Sources', 'AppPlugin', 'AppPlugin.swift'),
   path.join(CAP, 'haptics', 'ios', 'Sources', 'HapticsPlugin', 'HapticsPlugin.swift'),
   path.join(CAP, 'preferences', 'ios', 'Sources', 'PreferencesPlugin', 'PreferencesPlugin.swift'),
+  path.join(ROOT, 'node_modules', '@capacitor-community', 'admob', 'ios', 'Sources', 'AdMobPlugin', 'AdMobPlugin.swift'),
 ].map(pluginStub).join('\n');
 const BRIDGE = fs.readFileSync(path.join(CAP_CORE, 'assets', 'native-bridge.js'), 'utf8');
 
-/* the Swift layer: HapticsPlugin, PreferencesPlugin and AppPlugin, rule for rule */
+/* the Swift layer: HapticsPlugin, PreferencesPlugin, AppPlugin and AdMobPlugin, rule for rule */
 function fakeSwift(seed, opts) {
   return `(() => {
   const N = window.__native = { calls: [], prefs: new Map(${JSON.stringify(Object.entries(seed))}), listeners: [], jsErrors: [], consoleErrors: [], nonString: [], gameRanBeforeKeys: null };
   const LATENCY = ${opts.latency == null ? 15 : opts.latency}, FAIL_KEYS = ${!!opts.failKeys};
   const reply = (m, data, ok, error) => window.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: ok !== false, data: data || {}, error, save: false });
+  /* AdMobPlugin (AdRewardExecutor, AdInterstitialExecutor, ConsentExecutor): a rewarded show() answers only when the reward
+     is earned, an interstitial show() answers as it is presented, everything else arrives as events. No ad is ever fetched. */
+  const A = N.ads = Object.assign({
+    consent: { status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' },
+    afterForm: { status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' },
+    consentFails: false, att: 'notDetermined', attAnswer: 'authorized', fill: { rewarded: true, interstitial: true }, present: true
+  }, ${JSON.stringify(opts.ads || {})}, { log: [], req: {}, prepared: {}, showing: null, init: null });
+  const EV = {
+    rewarded: { loaded: 'onRewardedVideoAdLoaded', failed: 'onRewardedVideoAdFailedToLoad', showed: 'onRewardedVideoAdShowed', dismissed: 'onRewardedVideoAdDismissed' },
+    interstitial: { loaded: 'interstitialAdLoaded', failed: 'interstitialAdFailedToLoad', showed: 'interstitialAdShowed', dismissed: 'interstitialAdDismissed' }
+  };
+  const adPrepare = (m, o, kind, demoUnit) => {
+    const unit = o.isTesting ? demoUnit : (typeof o.adId === 'string' ? o.adId : demoUnit);   // getAdId()
+    A.log.push('prepare:' + kind); A.req[kind] = o;
+    if (!A.fill[kind]) { N.fire(EV[kind].failed, { code: 1, message: 'No fill' }); return reply(m, null, false, { message: 'No fill', code: '1' }); }
+    A.prepared[kind] = unit; N.fire(EV[kind].loaded, { adUnitId: unit }); return reply(m, { adUnitId: unit });
+  };
+  const adShow = (m, kind) => {
+    A.log.push('show:' + kind);
+    if (!A.prepared[kind]) return reply(m, null, false, { message: 'No ad prepared' });
+    if (A.showing) return reply(m, null, false, { message: 'An ad is already showing' });
+    if (!A.present) return;                          // getRootVC() is nil: the Swift code answers nothing at all
+    A.showing = { kind, call: m };
+    if (kind === 'interstitial') reply(m, {});
+    N.fire(EV[kind].showed, {});
+  };
+  /* the player's side of an ad on screen: 'earn' watches to the end, 'skip' closes early, 'late' is an earn whose reward trails the close */
+  A.close = how => {
+    const s = A.showing; if (!s) return false;
+    const reward = () => { N.fire('onRewardedVideoAdReward', { type: 'coins', amount: 1 }); reply(s.call, { type: 'coins', amount: 1 }); };
+    if (s.kind === 'rewarded' && how === 'earn') reward();
+    delete A.prepared[s.kind]; A.showing = null;
+    N.fire(EV[s.kind].dismissed, {});
+    if (s.kind === 'rewarded' && how === 'late') setTimeout(reward, 200);
+    return true;
+  };
+  N.within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ timedOut: true }), ms || 15000))]);
   const handle = m => {
     const o = m.options || {};
     switch (m.pluginId + '.' + m.methodName) {
@@ -86,13 +124,29 @@ function fakeSwift(seed, opts) {
         N.prefs.set(o.key, typeof o.value === 'string' ? o.value : '');
         return reply(m);
       case 'Preferences.remove': N.prefs.delete(o.key); return reply(m);
-      case 'App.addListener': N.listeners.push({ eventName: o.eventName, callbackId: m.callbackId }); return;
+      case 'App.addListener': case 'AdMob.addListener': N.listeners.push({ pluginId: m.pluginId, eventName: o.eventName, callbackId: m.callbackId }); return;
       case 'Console.log': if (o.level === 'error') N.consoleErrors.push(o.message); return;
+      case 'AdMob.requestConsentInfo':
+        A.log.push('requestConsentInfo');
+        return A.consentFails ? reply(m, null, false, { message: 'Request consent info failed' }) : reply(m, A.consent);
+      case 'AdMob.showConsentForm':
+        A.log.push('showConsentForm');
+        if (!A.consent.isConsentFormAvailable) return reply(m, null, false, { message: 'Consent Form not available' });
+        A.consent = Object.assign({}, A.consent, A.afterForm);
+        return reply(m, { status: A.consent.status, canRequestAds: A.consent.canRequestAds, privacyOptionsRequirementStatus: A.consent.privacyOptionsRequirementStatus });
+      case 'AdMob.showPrivacyOptionsForm': A.log.push('showPrivacyOptionsForm'); return reply(m);
+      case 'AdMob.trackingAuthorizationStatus': A.log.push('trackingAuthorizationStatus'); return reply(m, { status: A.att });
+      case 'AdMob.requestTrackingAuthorization': A.log.push('requestTrackingAuthorization'); A.att = A.attAnswer; return reply(m);
+      case 'AdMob.initialize': A.log.push('initialize'); A.init = o; return reply(m);
+      case 'AdMob.prepareRewardVideoAd': return adPrepare(m, o, 'rewarded', 'ca-app-pub-3940256099942544/1712485313');
+      case 'AdMob.prepareInterstitial': return adPrepare(m, o, 'interstitial', 'ca-app-pub-3940256099942544/1033173712');
+      case 'AdMob.showRewardVideoAd': return adShow(m, 'rewarded');
+      case 'AdMob.showInterstitial': return adShow(m, 'interstitial');
       default: return reply(m);
     }
   };
   N.fire = (eventName, data) => N.listeners.filter(l => l.eventName === eventName).forEach(l =>
-    window.Capacitor.fromNative({ callbackId: l.callbackId, pluginId: 'App', methodName: 'addListener', success: true, data: Object.assign({}, data), save: true }));
+    window.Capacitor.fromNative({ callbackId: l.callbackId, pluginId: l.pluginId, methodName: 'addListener', success: true, data: Object.assign({}, data), save: true }));
   const bridge = { postMessage(raw) {
     const m = JSON.parse(JSON.stringify(raw));   // WKScriptMessage delivers a structured copy
     if (m.type === 'js.error') { N.jsErrors.push(m.error); return; }
@@ -141,7 +195,15 @@ function checkBuild() {
   check('uygulama viewport\'unda yakınlaşma kapalı, web\'de dokunulmadı', /user-scalable=no/.test(app) && !/user-scalable=no/.test(web));
   const bad = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'build.js'), '--target', 'xyz']);
   check('bilinmeyen build hedefi reddediliyor', bad.status !== 0, bad.status);
+  check('reklam yapılandırması yalnızca uygulama build\'inde', !web.includes('window.PJ_ADS =') && app.includes('window.PJ_ADS ='));
+  const tracked = spawnSync('git', ['ls-files', 'src/ads.config.local.json', 'ios/AdMob.local.xcconfig'], { cwd: ROOT, encoding: 'utf8' });
+  check('gerçek reklam kimliklerinin dosyaları git\'te değil', tracked.status === 0 && tracked.stdout.trim() === '', tracked.stdout);
+  const defaults = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'ads.config.json'), 'utf8'));
+  check('depodaki reklam ayarı test modunda ve kimliksiz', defaults.testing === true && !defaults.rewardedId && !defaults.interstitialId, defaults);
 }
+/* what the app build was given: the default test config, or the developer's own src/ads.config.local.json */
+const ADS_CFG = () => JSON.parse((fs.readFileSync(path.join(WWW, 'index.html'), 'utf8').match(/window\.PJ_ADS = (\{.*?\});<\/script>/) || [])[1] || 'null');
+const TODAY = (() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })();
 
 /* ---------- one engine, end to end ---------- */
 async function runEngine(engine) {
@@ -476,6 +538,192 @@ async function runEngine(engine) {
     await clean(p, `${vp.width}×${vp.height}`); await ctx.close();
   }
 
+  /* ---------- ads: src/ads.js against the fake AdMobPlugin ---------- */
+  const SKEW = () => { const real = Date.now.bind(Date); window.__skew = 0; Date.now = () => real() + window.__skew; };
+  const adsReady = async page => {
+    const phase = await page.evaluate(() => Ads.initAds());
+    await sleep(120);
+    return phase;
+  };
+  /* show a rewarded ad, look at the game while it is up, then end it the way a player would */
+  const watchAd = (page, how, placement) => page.evaluate(async ([how, placement]) => {
+    const res = Ads.showRewarded(placement);
+    await new Promise(r => setTimeout(r, 60));
+    const during = { showing: Ads.state().showing, avail: Ads.adsAvailable() };
+    window.__native.ads.close(how);
+    return { res: await window.__native.within(res), during };
+  }, [how, placement]);
+  const adEvents = page => page.evaluate(() => PJA.events().filter(e => e.name.startsWith('ad_')).map(e =>
+    e.name + ':' + (e.props.placement || '') + (e.name === 'ad_completed' ? ':' + e.props.rewarded : e.name === 'ad_failed' ? ':' + e.props.reason : '')));
+  const adsStored = page => page.evaluate(() => {
+    const read = v => { try { return JSON.parse(v || 'null'); } catch (e) { return null; } };
+    return { ls: read(localStorage.getItem('pj-ads')), pref: read(window.__native.prefs.get('pj-ads')) };
+  });
+  const adsCfg = ADS_CFG();
+
+  section('[A1] Reklam adaptörü: açılış sırası');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: { 'pj-seen-help': '1' }, before: SKEW });
+  s = await p.evaluate(() => ({ log: window.__native.ads.log.slice(), st: Ads.state(), avail: Ads.adsAvailable(), offer: Ads.canOffer(20), plugin: !!Capacitor.Plugins.AdMob }));
+  check('AdMob eklentisi enjekte', s.plugin, s);
+  check('yeni oyuncuda SDK\'ya hiç dokunulmadı, teklif yok', s.log.length === 0 && s.st.phase === 'idle' && !s.avail && !s.offer, s);
+  let phase = await adsReady(p);
+  s = await p.evaluate(() => ({ log: window.__native.ads.log.slice(), init: window.__native.ads.init, req: window.__native.ads.req, st: Ads.state() }));
+  check('sıra: onay, takip izni, SDK, ön yükleme', s.log.join(',') === 'requestConsentInfo,trackingAuthorizationStatus,requestTrackingAuthorization,initialize,prepare:rewarded,prepare:interstitial', s.log);
+  check('hazır: ödüllü ve geçiş reklamı yüklü', phase === 'ready' && s.st.rewarded && s.st.interstitial && s.st.showing === null, s.st);
+  check('reklam isteği build ayarıyla aynı (test / gerçek birim)', s.req.rewarded.isTesting === adsCfg.testing && (adsCfg.testing || s.req.rewarded.adId === adsCfg.rewardedId), s.req);
+  check('reklam içerik sınırı SDK\'ya iletildi', (s.init.maxAdContentRating || null) === (adsCfg.maxAdContentRating || null), s.init);
+  s = await p.evaluate(async () => { const a = await Ads.initAds(); return { a, n: window.__native.ads.log.filter(x => x === 'initialize').length }; });
+  check('initAds tekrar çağrılınca SDK yeniden başlamıyor', s.a === 'ready' && s.n === 1, s);
+
+  section('[A2] Ödül yalnızca SDK\'nın ödül olayıyla');
+  s = await watchAd(p, 'skip', 'test_skip');
+  check('izlenmeden kapatılan reklam ödül vermiyor', s.res.rewarded === false && s.res.reason === 'dismissed', s);
+  check('reklam ekrandayken ikinci reklam sunulamıyor', s.during.showing === 'rewarded' && s.during.avail === false, s.during);
+  s = await adsStored(p);
+  check('izlenmeyen reklam günlük sayaca yazılmadı', !s.ls || s.ls.rewarded === 0, s);
+  await sleep(150);
+  s = await watchAd(p, 'earn', 'test_earn');
+  check('sonuna kadar izlenen reklam ödül veriyor', s.res.rewarded === true && s.res.reason === undefined, s);
+  await sleep(80);
+  s = await adsStored(p);
+  check('günlük sayaç 1, iki depoda aynı', !!s.ls && !!s.pref && s.ls.rewarded === 1 && s.pref.rewarded === 1 && s.ls.day === TODAY && s.pref.day === TODAY, s);
+  await sleep(150);
+  s = await watchAd(p, 'late', 'test_late');
+  check('kapanıştan hemen sonra gelen ödül olayı sayılıyor', s.res.rewarded === true, s);
+  s = await p.evaluate(async () => {
+    window.__native.fire('onRewardedVideoAdReward', { type: 'coins', amount: 1 });
+    window.__native.fire('onRewardedVideoAdDismissed', {});
+    await new Promise(r => setTimeout(r, 800));
+    return { n: JSON.parse(localStorage.getItem('pj-ads')).rewarded, showing: Ads.state().showing };
+  });
+  check('ekranda reklam yokken gelen ödül olayı yok sayılıyor', s.n === 2 && s.showing === null, s);
+  s = await p.evaluate(async () => {
+    const a = Ads.showRewarded('test_a');
+    await new Promise(r => setTimeout(r, 40));
+    const b = await window.__native.within(Ads.showRewarded('test_b'));
+    window.__native.ads.close('earn');
+    return { a: await window.__native.within(a), b, shows: window.__native.ads.log.filter(x => x === 'show:rewarded').length };
+  });
+  check('art arda iki çağrı tek reklam ve tek ödül', s.a.rewarded === true && s.b.rewarded === false && s.b.reason === 'busy' && s.shows === 4, s);
+  s = await adEvents(p);
+  check('olaylar: ad_shown, ad_completed, ad_failed', ['ad_shown:test_skip', 'ad_completed:test_skip:false', 'ad_completed:test_earn:true', 'ad_completed:test_late:true', 'ad_failed:test_b:busy'].every(x => s.includes(x)), s);
+  await sleep(150);
+  s = await p.evaluate(() => ({ l5: Ads.canOffer(5), l6: Ads.canOffer(6), nan: Ads.canOffer(undefined), left: Ads.capLeft() }));
+  check('bölüm 1–5\'te teklif yok, 6\'dan itibaren var', s.l5 === false && s.l6 === true && s.nan === false && s.left === 7, s);
+
+  section('[A3] Geçiş reklamı aralığı');
+  s = await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+    Ads.levelDone(3); Ads.levelDone(7); Ads.levelDone(8);
+    window.__skew = 200000;
+    out.early = Ads.state().since === 2 && !Ads.interstitialDue(9);     // level 3 does not count, two is not enough
+    Ads.levelDone(9);
+    out.lowLevel = Ads.interstitialDue(5);
+    window.__skew = 0;
+    out.tooSoon = Ads.interstitialDue(9);                                // a rewarded ad closed moments ago
+    window.__skew = 200000;
+    out.due = Ads.interstitialDue(9);
+    const r = Ads.showInterstitial('level_end');
+    await wait(60);
+    out.during = Ads.state().showing;
+    window.__native.ads.close();
+    out.res = await window.__native.within(r);
+    await wait(150);
+    out.after = Ads.state();
+    window.__skew = 600000;
+    Ads.levelDone(10); Ads.levelDone(11); Ads.levelDone(12);
+    out.three = Ads.interstitialDue(13);                                 // the gap alternates 3, 4
+    Ads.levelDone(13);
+    out.four = Ads.interstitialDue(14);
+    Ads.setNoAds(true);
+    out.noAds = Ads.interstitialDue(14) || Ads.adsAvailable('interstitial');
+    out.rewardedStill = Ads.canOffer(14);
+    Ads.setNoAds(false);
+    return out;
+  });
+  check('3 bölümden önce, 1–5\'te ve başka reklamın hemen ardından yok', s.early && s.lowLevel === false && s.tooSoon === false, s);
+  check('3 bölüm sonra gösterildi, sayaç sıfırlandı', s.due === true && s.during === 'interstitial' && s.res.shown === true && s.after.since === 0 && s.after.inters === 1, s);
+  check('sıradaki aralık 4 bölüm', s.three === false && s.four === true, s);
+  check('reklamsız: geçiş reklamı kapalı, ödüllü açık', s.noAds === false && s.rewardedStill === true, s);
+  await clean(p, 'reklam oturumunda'); await ctx.close();
+
+  section('[A4] Günlük sınır ve bozuk kayıt');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: { 'pj-ads': JSON.stringify({ day: TODAY, rewarded: 10, since: 1, inters: 0 }) } });
+  await adsReady(p);
+  s = await p.evaluate(async () => {
+    const offer = Ads.canOffer(20) || Ads.canOffer(21), res = await window.__native.within(Ads.showRewarded('test_cap'));
+    return { offer, left: Ads.capLeft(), res, caps: PJA.events().filter(e => e.name === 'ad_daily_cap_hit').length, shows: window.__native.ads.log.filter(x => x.startsWith('show')).length };
+  });
+  check('günlük sınır yalnızca Preferences\'tan geri gelen kayıtla da işliyor: teklif de gösterim de yok', s.offer === false && s.left === 0 && s.res.rewarded === false && s.res.reason === 'daily_cap' && s.shows === 0, s);
+  check('ad_daily_cap_hit günde bir kez', s.caps === 1, s);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: { 'pj-ads': JSON.stringify({ day: '2020-01-01', rewarded: 10, since: 2, inters: 1 }) } });
+  s = await p.evaluate(() => ({ left: Ads.capLeft(), st: Ads.state() }));
+  check('yeni günde sayaç sıfır, geçiş sayacı duruyor', s.left === 10 && s.st.since === 2 && s.st.inters === 1, s);
+  await clean(p); await ctx.close();
+  for (const [name, raw] of [['yarım JSON', '{"day":"2026'], ['yanlış tipler', '{"day":5,"rewarded":-3,"since":"x","inters":null}'], ['dizi', '[1,2]']]) {
+    ctx = await newContext();
+    p = await launch(ctx, { seed: { 'pj-ads': raw } });
+    await adsReady(p);
+    s = await p.evaluate(() => ({ left: Ads.capLeft(), st: Ads.state(), screen: __pj.G.screen }));
+    check(`bozuk pj-ads (${name}): oyun açılıyor, sayaçlar sıfırdan`, s.screen === 'home' && s.left === 10 && s.st.since === 0 && s.st.inters === 0 && s.st.phase === 'ready', s);
+    await clean(p); await ctx.close();
+  }
+
+  section('[A5] Onay (UMP) ve takip izni (ATT)');
+  ctx = await newContext();
+  p = await launch(ctx, { opts: { ads: { consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'UNKNOWN' } } } });
+  phase = await adsReady(p);
+  s = await p.evaluate(() => ({ log: window.__native.ads.log.slice(), privacy: Ads.privacyOptionsRequired() }));
+  check('onay gerekiyorsa form SDK\'dan önce', phase === 'ready' && s.log.indexOf('showConsentForm') === 1 && s.log.indexOf('showConsentForm') < s.log.indexOf('initialize'), s.log);
+  check('gizlilik seçenekleri girişi gerekli sayılıyor', s.privacy === true, s);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { opts: { ads: { consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'UNKNOWN' }, afterForm: { status: 'OBTAINED', canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' } } } });
+  phase = await adsReady(p);
+  s = await p.evaluate(async () => ({ log: window.__native.ads.log.slice(), offer: Ads.canOffer(20), res: await window.__native.within(Ads.showRewarded('test_blocked')), again: await Ads.initAds(), n: window.__native.ads.log.length }));
+  check('reklam isteğine izin yoksa SDK başlamıyor, izin de sorulmuyor', phase === 'blocked' && !s.log.includes('initialize') && !s.log.includes('requestTrackingAuthorization') && s.offer === false && s.res.rewarded === false, s);
+  check('aynı oturumda onay yeniden sorulmuyor', s.again === 'blocked' && s.n === s.log.length, s);
+  s = await p.evaluate(async () => {
+    Object.assign(window.__native.ads.consent, { isConsentFormAvailable: false, canRequestAds: true });   // the player changes their mind in the form
+    const ok = await Ads.showPrivacyOptions();
+    await new Promise(r => setTimeout(r, 200));
+    return { ok, st: Ads.state(), log: window.__native.ads.log.slice() };
+  });
+  check('gizlilik seçeneklerinden izin verilince reklamlar açılıyor', s.ok === true && s.st.phase === 'ready' && s.st.rewarded && s.log.includes('showPrivacyOptionsForm'), s);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { opts: { ads: { att: 'denied' } } });
+  phase = await adsReady(p);
+  s = await p.evaluate(() => window.__native.ads.log.slice());
+  check('takip izni daha önce yanıtlandıysa tekrar sorulmuyor, reklam yine çalışıyor', phase === 'ready' && !s.includes('requestTrackingAuthorization') && s.includes('initialize'), s);
+  await clean(p); await ctx.close();
+
+  section('[A6] SDK hata verirse oyun etkilenmiyor');
+  ctx = await newContext();
+  p = await launch(ctx, { opts: { ads: { consentFails: true } } });
+  phase = await adsReady(p);
+  s = await p.evaluate(async () => ({ log: window.__native.ads.log.slice(), offer: Ads.canOffer(20), res: await window.__native.within(Ads.showRewarded('test_off')), inter: await window.__native.within(Ads.showInterstitial('test_off')), screen: __pj.G.screen, ev: PJA.events().filter(e => e.name === 'ad_failed').map(e => e.props.placement) }));
+  check('onay sorgusu başarısız: SDK başlamıyor, çağrılar sessizce "reklam yok" dönüyor', phase === 'idle' && !s.log.includes('initialize') && s.offer === false && s.res.rewarded === false && s.inter.shown === false && s.screen === 'home' && s.ev.includes('init'), s);
+  check('sayfada yakalanmamış hata yok', p.errs.filter(e => e.startsWith('pageerror')).length === 0, p.errs);
+  await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { opts: { ads: { fill: { rewarded: false, interstitial: true } } } });
+  phase = await adsReady(p);
+  s = await p.evaluate(async () => ({ st: Ads.state(), offer: Ads.canOffer(20), res: await window.__native.within(Ads.showRewarded('test_nofill')), shows: window.__native.ads.log.filter(x => x.startsWith('show')).length }));
+  check('reklam dolmadıysa teklif yok, gösterim denenmiyor', phase === 'ready' && s.st.rewarded === false && s.st.interstitial === true && s.offer === false && s.res.reason === 'unavailable' && s.shows === 0, s);
+  check('sayfada yakalanmamış hata yok', p.errs.filter(e => e.startsWith('pageerror')).length === 0, p.errs);
+  await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { opts: { ads: { present: false } } });
+  await adsReady(p);
+  s = await p.evaluate(async () => { const t = performance.now(), res = await window.__native.within(Ads.showRewarded('test_stuck')); return { res, ms: Math.round(performance.now() - t), showing: Ads.state().showing }; });
+  check('SDK hiç yanıt vermezse ekran geri veriliyor, ödül yok', s.res.rewarded === false && s.res.reason === 'no_show' && s.showing === null && s.ms > 7000 && s.ms < 12000, s);
+  await clean(p); await ctx.close();
+
   section('[12] İnternet');
   check('uygulama hiçbir dış adrese istek yapmadı', externals.length === 0, externals.slice(0, 5));
 
@@ -514,6 +762,16 @@ async function runEngine(engine) {
     s = await p.evaluate(() => ({ screen: __pj.G.screen, idx: __pj.G.idx, row: document.getElementById('setHaptics').textContent.trim() }));
     check('?level=45 çalışıyor, ayar korundu', s.screen === 'play' && s.idx === 44 && s.row === 'Titreşim: Kapalı', s);
     check('bölümde konsol temiz', p.errs.length === 0, p.errs);
+    await p.close();
+    p = await openWeb('?noanalytics');   // nothing from these calls should reach the playtest dashboard
+    s = await p.evaluate(async () => ({
+      st: Ads.state(), cfg: typeof window.PJ_ADS, offer: Ads.canOffer(50), due: Ads.interstitialDue(50), init: await Ads.initAds(),
+      rew: await Ads.showRewarded('web'), inter: await Ads.showInterstitial('web'), privacy: await Ads.showPrivacyOptions()
+    }));
+    await p.evaluate(() => { Ads.levelDone(50); });
+    check('web: reklam katmanı kapalı, her çağrı sessizce "reklam yok" diyor', s.st.phase === 'off' && s.cfg === 'undefined' && s.offer === false && s.due === false && s.init === 'off' && s.rew.rewarded === false && s.inter.shown === false && s.privacy === false, s);
+    check('web: pj-ads yazılmıyor', (await p.evaluate(() => localStorage.getItem('pj-ads'))) === null);
+    check('web: reklam çağrılarında konsol temiz', p.errs.length === 0, p.errs);
     await p.close(); await webCtx.close(); web.server.close();
   }
 

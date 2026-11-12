@@ -12,10 +12,22 @@ if (target !== 'web' && target !== 'app') throw new Error(`unknown --target: ${t
 
 /* web playtest analytics: config only goes into the web build (the app build stays offline, see APP_SWAPS) */
 const ANALYTICS_CFG = `<script>window.PJ_ANALYTICS = ${JSON.stringify(JSON.parse(read('src/analytics.config.json')))};</script>\n`;
+/* ads: only the app build gets a config, so on the web src/ads.js stays a no-op.
+   src/ads.config.json is the committed default (Google's test ads). The real ad unit ids go into
+   src/ads.config.local.json, which is kept out of git and merged over the default here. */
+function adsConfig() {
+  const cfg = JSON.parse(read('src/ads.config.json'));
+  const local = path.join(ROOT, 'src', 'ads.config.local.json');
+  if (fs.existsSync(local)) Object.assign(cfg, JSON.parse(fs.readFileSync(local, 'utf8')));
+  const UNIT = /^ca-app-pub-\d{16}\/\d{10}$/;   // an ad unit id has "/", the app id (Info.plist) has "~"
+  for (const k of ['rewardedId', 'interstitialId']) if (cfg[k] && !UNIT.test(cfg[k])) throw new Error(`ads: ${k} is not an ad unit id: ${cfg[k]}`);
+  if (!cfg.testing && !cfg.rewardedId) throw new Error('ads: testing is off but rewardedId is missing (src/ads.config.local.json)');
+  return cfg;
+}
 const page = read('src/page.html').replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '');
 const cut = page.search(/<svg width="0" height="0"|<div id="app">/);   // body starts at the shared SVG sprites (if any), else at #app
 const head = page.slice(0, cut).trim(), body = page.slice(cut).trim();
-const html = `<!doctype html>
+const render = adsCfg => `<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8">
@@ -46,12 +58,16 @@ ${read('src/analytics.js')}
 <script>
 ${read('src/native.js')}
 </script>
+${adsCfg}<script>
+${read('src/ads.js')}
+</script>
 <script>
 ${read('src/game.js')}
 </script>
 </body>
 </html>
 `;
+const html = render('');
 
 const APP_SWAPS = [
   // the store build sends nothing anywhere until monetisation/privacy is decided (IOS_MAGAZA_PLANI.md, Adım 3)
@@ -68,17 +84,18 @@ const APP_SWAPS = [
 ];
 
 if (target === 'app') {
+  const ads = adsConfig();
   const app = APP_SWAPS.reduce((out, [from, to]) => {
     if (!out.includes(from)) throw new Error(`--target app: not found in page: ${from}`);
     return out.replace(from, () => to);
-  }, html);
+  }, render(`<script>window.PJ_ADS = ${JSON.stringify(ads)};</script>\n`));
   const remote = app.match(/https?:\/\/(?!www\.w3\.org)[^"'\s)]+/);   // the store build must open with no network
   if (remote) throw new Error(`--target app: remote URL left in page: ${remote[0]}`);
   const www = path.join(ROOT, 'www');
   fs.rmSync(www, { recursive: true, force: true });
   fs.cpSync(path.join(ROOT, 'vendor'), path.join(www, 'vendor'), { recursive: true });
   fs.writeFileSync(path.join(www, 'index.html'), app);
-  console.log('www/index.html', (app.length / 1024).toFixed(1) + ' KB');
+  console.log('www/index.html', (app.length / 1024).toFixed(1) + ' KB', ads.testing ? '· reklam: TEST' : '· reklam: GERÇEK birimler');
 } else {
   fs.writeFileSync(path.join(ROOT, 'index.html'), html);
   console.log('index.html', (html.length / 1024).toFixed(1) + ' KB');

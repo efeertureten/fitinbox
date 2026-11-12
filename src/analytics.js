@@ -5,6 +5,9 @@
    Screens/overlays are derived from the DOM (hidden attributes), so the game only calls a few hooks:
      PJA.levelStart(info) · PJA.levelWin(info) · PJA.levelFail(info) · PJA.booster(kind, source)
      PJA.buy(kind, price, where) · PJA.reject(text) · PJA.tutorial(kind) · PJA.chest(info) · PJA.frame(dt)
+   Ads (src/ads.js) report through:
+     PJA.adOffer(placement) · PJA.adShown(placement, format) · PJA.adCompleted(placement, rewarded, format)
+     PJA.adFailed(placement, reason, format) · PJA.adCapHit()
    ========================================================================== */
 (function (g) {
   'use strict';
@@ -151,6 +154,11 @@
     },
     tutorial(kind) { send('tutorial_step', { kind, level: lvl ? lvl.level : null, time_sec: lvl ? r1(lvl.activeMs / 1000) : null }); },
     chest(info) { send('chest_open', info); },
+    adOffer(placement) { send('ad_offer', { placement, level: lvl ? lvl.level : null }); },
+    adShown(placement, format) { send('ad_shown', { placement, format, level: lvl ? lvl.level : null }); },
+    adCompleted(placement, rewarded, format) { send('ad_completed', { placement, rewarded: !!rewarded, format, level: lvl ? lvl.level : null }); },
+    adFailed(placement, reason, format) { send('ad_failed', { placement, reason: String(reason || '').slice(0, 80), format, level: lvl ? lvl.level : null }); },
+    adCapHit() { send('ad_daily_cap_hit', { level: lvl ? lvl.level : null }); },
     feature(name, props) { send('feature_use', Object.assign({ feature: name, screen: scr, level: lvl ? lvl.level : null }, props || {})); },
     frame() {
       const t = now();
