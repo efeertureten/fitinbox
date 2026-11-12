@@ -396,6 +396,13 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   color: #fff; font: 400 17px/1 var(--f-display); -webkit-text-stroke: 1.2px var(--line); paint-order: stroke fill; text-shadow: 0 2px 0 var(--line); }
 .buy-btn svg { position: relative; filter: drop-shadow(0 2px 0 var(--line)); }
 .buy-btn:disabled { filter: grayscale(.9); opacity: .55; cursor: default; }
+/* real-money items: blue price button, so it never reads as a coin price */
+.buy-btn.cash { --g1: #9AD4FF; --g2: #2F7FF0; --lipc: #1C55B8; padding: 0 14px 3px; }
+.shop-sub { margin: 20px 0 12px; font: 400 17px/1 var(--f-display); color: var(--ink); text-transform: uppercase; }
+.shop-item .orb.iap { --b: #FFC53D; --bd: #D98A00; }
+.shop-item .orb.iap.noads { --b: #8B6CF6; --bd: #5B3BD0; }
+.shop-item .orb.iap svg { width: 36px; height: 36px; filter: drop-shadow(0 2px 0 var(--line)); }
+#iapRestore { display: block; margin: 14px auto 0; }
 .map-sec h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 18px 0 10px; padding: 8px 12px; border-radius: 12px;
   background: linear-gradient(180deg, var(--navy-1), var(--navy-2)); color: #fff; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .15), 0 3px 0 var(--line);
   font: 700 12.5px/1.2 var(--f-ui); letter-spacing: .07em; text-transform: uppercase; }
@@ -1215,6 +1222,11 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <div class="panel-head"><h2>Market</h2><span class="panel-sub" id="shopCoins"></span></div>
       <p class="panel-note">Bölümdeki hakların bitince buradan aldığın yedekler kullanılır. Hakkın bitince booster düğmesine dokunarak da alabilirsin.</p>
       <ul class="shop-list" id="shopList"></ul>
+      <div id="iapBox" hidden>
+        <h3 class="shop-sub">Jeton paketleri</h3>
+        <ul class="shop-list" id="iapList"></ul>
+        <button class="btn ghost" id="iapRestore" type="button">Satın alımları geri yükle</button>
+      </div>
     </div>
     <div class="panel" id="panelMap" hidden>
       <div class="panel-head"><h2>Bölümler</h2><span class="panel-sub" id="mapStars"></span></div>

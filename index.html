@@ -402,6 +402,13 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   color: #fff; font: 400 17px/1 var(--f-display); -webkit-text-stroke: 1.2px var(--line); paint-order: stroke fill; text-shadow: 0 2px 0 var(--line); }
 .buy-btn svg { position: relative; filter: drop-shadow(0 2px 0 var(--line)); }
 .buy-btn:disabled { filter: grayscale(.9); opacity: .55; cursor: default; }
+/* real-money items: blue price button, so it never reads as a coin price */
+.buy-btn.cash { --g1: #9AD4FF; --g2: #2F7FF0; --lipc: #1C55B8; padding: 0 14px 3px; }
+.shop-sub { margin: 20px 0 12px; font: 400 17px/1 var(--f-display); color: var(--ink); text-transform: uppercase; }
+.shop-item .orb.iap { --b: #FFC53D; --bd: #D98A00; }
+.shop-item .orb.iap.noads { --b: #8B6CF6; --bd: #5B3BD0; }
+.shop-item .orb.iap svg { width: 36px; height: 36px; filter: drop-shadow(0 2px 0 var(--line)); }
+#iapRestore { display: block; margin: 14px auto 0; }
 .map-sec h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 18px 0 10px; padding: 8px 12px; border-radius: 12px;
   background: linear-gradient(180deg, var(--navy-1), var(--navy-2)); color: #fff; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .15), 0 3px 0 var(--line);
   font: 700 12.5px/1.2 var(--f-ui); letter-spacing: .07em; text-transform: uppercase; }
@@ -1222,6 +1229,11 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
       <div class="panel-head"><h2>Market</h2><span class="panel-sub" id="shopCoins"></span></div>
       <p class="panel-note">Bölümdeki hakların bitince buradan aldığın yedekler kullanılır. Hakkın bitince booster düğmesine dokunarak da alabilirsin.</p>
       <ul class="shop-list" id="shopList"></ul>
+      <div id="iapBox" hidden>
+        <h3 class="shop-sub">Jeton paketleri</h3>
+        <ul class="shop-list" id="iapList"></ul>
+        <button class="btn ghost" id="iapRestore" type="button">Satın alımları geri yükle</button>
+      </div>
     </div>
     <div class="panel" id="panelMap" hidden>
       <div class="panel-head"><h2>Bölümler</h2><span class="panel-sub" id="mapStars"></span></div>
@@ -2460,6 +2472,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
    Ads (src/ads.js) report through:
      PJA.adOffer(placement) · PJA.adShown(placement, format) · PJA.adCompleted(placement, rewarded, format)
      PJA.adFailed(placement, reason, format) · PJA.adCapHit()
+   Purchases (src/iap.js): PJA.iapOffer(placement) · PJA.iapPurchase(productId, price, key, mode) · PJA.iapRestore(restored)
    ========================================================================== */
 (function (g) {
   'use strict';
@@ -2611,6 +2624,9 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
     adCompleted(placement, rewarded, format) { send('ad_completed', { placement, rewarded: !!rewarded, format, level: lvl ? lvl.level : null }); },
     adFailed(placement, reason, format) { send('ad_failed', { placement, reason: String(reason || '').slice(0, 80), format, level: lvl ? lvl.level : null }); },
     adCapHit() { send('ad_daily_cap_hit', { level: lvl ? lvl.level : null }); },
+    iapOffer(placement) { send('iap_offer', { placement }); },
+    iapPurchase(productId, price, key, mode) { send('iap_purchase', { productId, price, key, mode }); },
+    iapRestore(restored) { send('iap_restore', { restored }); },
     feature(name, props) { send('feature_use', Object.assign({ feature: name, screen: scr, level: lvl ? lvl.level : null }, props || {})); },
     frame() {
       const t = now();
@@ -2945,6 +2961,129 @@ window.Ads = (function () {
     onChange: fn => { listeners.push(fn); },
     state: () => ({ phase, rewarded: fresh(slot.rewarded), interstitial: fresh(slot.interstitial), showing: live ? live.kind : null, capLeft: capLeft(), since: S().since, inters: S().inters, noAds })
   };
+})();
+
+</script>
+<script>
+/* ==========================================================================
+   IAP — in-app purchases behind one door (window.IAP).
+   There is exactly one store behind it today: a TEST store that takes no money and says so on its sheet
+   (window.PJ_IAP.mode === 'test', app build only). Web build and mode 'off': nothing is offered, nothing throws.
+   The StoreKit store is not written yet. It waits for the plugin choice and the App Store Connect products
+   (docs/monetization-todo.md) and will replace testStore below, nothing else.
+     IAP.available()      are purchases offered in this build?
+     IAP.products()       → [{ key, kind: 'coins' | 'noads', coins, productId, price, owned }]
+     IAP.buy(key)         → Promise<{ ok, key, reason? }>        never rejects
+     IAP.restore()        → Promise<{ ok, restored: [key] }>     never rejects
+     IAP.owns('noads')    the entitlement, kept in pj-iap (it survives "reset progress")
+     IAP.deliver(fn)      hands every paid-for purchase that the game has not written yet to fn(purchase)
+   A purchase is paid for first (pending in pj-iap) and delivered second (the game writes it together with its id),
+   so closing the app between the two loses nothing and repeats nothing.
+   ========================================================================== */
+window.IAP = (function () {
+  'use strict';
+  const cfg = window.PJ_IAP || null;
+  const store = window.Native.store, PJA = window.PJA;
+  const IAP_KEY = 'pj-iap';
+  /* amounts are a proposal until the products exist in App Store Connect (docs/ekonomi-raporu.md, option F) */
+  const CATALOG = [
+    { key: 'coins_s', kind: 'coins', coins: 300 },
+    { key: 'coins_m', kind: 'coins', coins: 800 },
+    { key: 'coins_l', kind: 'coins', coins: 2000 },
+    { key: 'noads', kind: 'noads', coins: 0 }
+  ];
+  const byKey = Object.fromEntries(CATALOG.map(p => [p.key, p]));
+  const productId = key => (cfg && cfg.productIds && cfg.productIds[key]) || key;
+
+  /* pj-iap: { noads, pending: [{ id, key }] }. Read on first use: this script runs before Native.ready() restores the keys */
+  let saved = null;
+  function S() {
+    if (saved) return saved;
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(IAP_KEY) || 'null'); } catch (e) { s = null; }
+    if (!s || typeof s !== 'object') s = {};
+    const pending = Array.isArray(s.pending) ? s.pending.filter(x => x && typeof x.id === 'string' && byKey[x.key]).map(x => ({ id: x.id, key: x.key })) : [];
+    return (saved = { noads: s.noads === true, pending });
+  }
+  const write = () => store.set(IAP_KEY, JSON.stringify(S()));
+
+  /* ---- the TEST store: a stand-in for the App Store sheet. It remembers non-consumables the way an Apple ID would ---- */
+  const TEST_ACCOUNT = 'pj-iap-test-account';
+  const testStore = {
+    price: () => 'TEST',
+    buy(p) {
+      return sheet(p).then(yes => {
+        if (!yes) return { ok: false, reason: 'cancelled' };
+        if (p.kind === 'noads') store.set(TEST_ACCOUNT, 'noads');
+        return { ok: true, id: 'test-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) };
+      });
+    },
+    restore() { let a = null; try { a = localStorage.getItem(TEST_ACCOUNT); } catch (e) { a = null; } return Promise.resolve(a === 'noads' ? ['noads'] : []); }
+  };
+  function sheet(p) {
+    return new Promise(resolve => {
+      const host = document.getElementById('app') || document.body, ov = document.createElement('div');
+      ov.className = 'overlay top'; ov.id = 'iapTestOv';
+      ov.innerHTML = '<div class="card" role="dialog" aria-labelledby="iapTestTitle"><h2 id="iapTestTitle">Test satın alma</h2>' +
+        '<p><b>' + (p.kind === 'coins' ? p.coins + ' jeton' : 'Reklamsız oyna') + '</b></p>' +
+        '<p>Bu bir deneme mağazası: gerçek ödeme alınmaz, App Store\'a bağlanılmaz.</p>' +
+        '<button class="btn primary" type="button" data-a="yes">Onayla</button><button class="btn ghost" type="button" data-a="no">Vazgeç</button></div>';
+      ov.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b && e.target !== ov) return;
+        ov.remove(); resolve(!!b && b.dataset.a === 'yes');
+      });
+      host.appendChild(ov);
+    });
+  }
+
+  const shop = cfg && cfg.mode === 'test' ? testStore : null;
+  const available = () => !!shop;
+  const owns = key => key === 'noads' && S().noads;
+  const products = () => (shop ? CATALOG.map(p => ({ key: p.key, kind: p.kind, coins: p.coins, productId: productId(p.key), price: shop.price(p), owned: owns(p.key) })) : []);
+
+  let busy = false;
+  function buy(key) {
+    return new Promise(resolve => {
+      const p = byKey[key], no = reason => resolve({ ok: false, key, reason });
+      if (!shop || !p) return no('unavailable');
+      if (busy) return no('busy');
+      if (owns(key)) return no('owned');
+      busy = true;
+      shop.buy(p).then(r => {
+        busy = false;
+        if (!r.ok) return no(r.reason || 'failed');
+        S().pending.push({ id: r.id, key }); write();        // paid: from here on it is owed to the player
+        PJA.iapPurchase(productId(key), shop.price(p), key, cfg.mode);
+        resolve({ ok: true, key });
+      }, () => { busy = false; no('failed'); });
+    });
+  }
+  function restore() {
+    if (!shop) return Promise.resolve({ ok: false, restored: [] });
+    return shop.restore().then(keys => {
+      const fresh = keys.filter(k => byKey[k] && !owns(k));
+      fresh.forEach(k => S().pending.push({ id: 'restore-' + k, key: k }));
+      if (fresh.length) write();
+      PJA.iapRestore(keys.length);
+      return { ok: true, restored: keys };
+    }, () => ({ ok: false, restored: [] }));
+  }
+  /* fn({ id, key, kind, coins }) returns true once the game has written the purchase; only then is it taken off the list */
+  function deliver(fn) {
+    const st = S(), left = [];
+    let changed = false;
+    for (const x of st.pending) {
+      const p = byKey[x.key];
+      let done = false;
+      try { done = fn({ id: x.id, key: x.key, kind: p.kind, coins: p.coins }) === true; } catch (e) { done = false; }
+      if (done && p.kind === 'noads') st.noads = true;
+      if (done) changed = true; else left.push(x);
+    }
+    if (changed) { st.pending = left; write(); }
+  }
+
+  return { available, products, buy, restore, owns, deliver, mode: cfg ? cfg.mode : 'off' };
 })();
 
 </script>
@@ -4840,7 +4979,8 @@ window.Native.ready(function () {
     const e = (s.extras && typeof s.extras === 'object') ? s.extras : {};
     return { stars: levels(s.stars, 1, 3), best: levels(s.best, 1, 1e9), coins: whole(s.coins, 0, 9999999),
       extras: { undo: whole(e.undo, 0, 9999), vac: whole(e.vac, 0, 9999), shake: whole(e.shake, 0, 9999) },
-      chests: whole(s.chests, 0, 100000), unlocked: whole(s.unlocked, 1, 100000) };
+      chests: whole(s.chests, 0, 100000), unlocked: whole(s.unlocked, 1, 100000),
+      iapSeen: Array.isArray(s.iapSeen) ? s.iapSeen.filter(x => typeof x === 'string').slice(-50) : [] };   // purchases already written (see grantPurchase)
   }
   function saveSum(s) {
     const stars = Object.keys(s.stars).sort((a, b) => a - b).map(k => k + ':' + s.stars[k]).join(',');
@@ -4968,6 +5108,18 @@ window.Native.ready(function () {
     return { coins, prev, first };
   }
   function resetSave() { Object.assign(save, { stars: {}, best: {}, coins: 50, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 1 }); persist(); }
+  /* a purchase from src/iap.js. Its id goes into the same save as its coins, so one purchase can never pay twice,
+     however often the store hands it over again. Answers true once it is written. */
+  function grantPurchase(p) {
+    if (save.iapSeen.includes(p.id)) return true;
+    return transact('purchase', () => {
+      if (p.kind === 'coins') save.coins += p.coins;
+      save.iapSeen.push(p.id); if (save.iapSeen.length > 50) save.iapSeen.shift();
+      persist();
+      return true;
+    });
+  }
+  function deliverPurchases() { IAP.deliver(grantPurchase); Ads.setNoAds(IAP.owns('noads')); }
 
   let buyKind = null, buyNote = '';
   function offerBoost(k) {
@@ -5230,6 +5382,7 @@ window.Native.ready(function () {
     document.querySelectorAll('.tab').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
     el.panelShop.hidden = tab !== 'shop'; el.panelMap.hidden = tab !== 'map';
     el.homeCta.hidden = tab !== 'home';
+    if (tab !== 'shop') iapOffered = false;
     if (tab === 'shop') renderShop();
     if (tab === 'map') renderMap();
     if (G.screen === 'home') fitHomeCamera();
@@ -5238,7 +5391,16 @@ window.Native.ready(function () {
     $('#shopCoins').innerHTML = `${coinSVG(22)} <b>${save.coins}</b>`;
     const desc = { undo: 'Son hamleyi geri alır.', vac: 'Bir eşyayı bir boy küçültür, boşluğa joker parfüm verir.', shake: 'Bavulu sallar, eşyaları bir yöne presler.' };
     $('#shopList').innerHTML = ['undo', 'vac', 'shake'].map(k => `<li class="shop-item">${boosterOrb(k)}<div class="si-txt"><b>${BOOST_NAME[k]}</b><span>${desc[k]}</span><small>Yedek: ${save.extras[k]}</small></div><button class="buy-btn" type="button" data-buy="${k}"${save.coins < PRICES[k] ? ' disabled' : ''}>${coinSVG(20)}<span>${PRICES[k]}</span></button></li>`).join('');
+    /* real-money items: only where src/iap.js has a store (never on the web); the price text comes from that store */
+    const items = IAP.products();
+    $('#iapBox').hidden = !items.length;
+    if (!items.length) return;
+    $('#iapList').innerHTML = items.map(p => `<li class="shop-item"><span class="orb iap${p.kind === 'noads' ? ' noads' : ''}">${p.kind === 'noads' ? NOADS_ICO : coinSVG(36, true)}</span><div class="si-txt"><b>${IAP_NAME[p.key]}</b><span>${p.kind === 'coins' ? `${p.coins} jeton` : 'Bölüm aralarındaki reklamları kapatır. Ödüllü reklamlar isteğe bağlı kalır.'}</span></div><button class="buy-btn cash" type="button" data-iap="${p.key}"${p.owned ? ' disabled' : ''}><span>${p.owned ? 'Alındı' : p.price}</span></button></li>`).join('');
+    if (!iapOffered) { iapOffered = true; tell(() => PJA.iapOffer('shop')); }
   }
+  let iapOffered = false;
+  const IAP_NAME = { coins_s: 'Bir avuç jeton', coins_m: 'Jeton kesesi', coins_l: 'Jeton sandığı', noads: 'Reklamsız oyna' };
+  const NOADS_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="4" fill="#fff" stroke="#18213D" stroke-width="2"/><path d="M10 8.6v6.8l5.6-3.4z" fill="#7B55F0" stroke="#18213D" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 21 20 3" stroke="#18213D" stroke-width="4.6" stroke-linecap="round"/><path d="M4 21 20 3" stroke="#FF4D5A" stroke-width="2.4" stroke-linecap="round"/></svg>';
   function renderMap() {
     const t = totalStars(), cur = nextLevel();
     $('#mapStars').innerHTML = `${starSVG(true, 18)} <b>${t}</b>/300`;
@@ -5504,6 +5666,28 @@ window.Native.ready(function () {
     const k = b.dataset.buy, before = save.coins;
     if (buyBoost(k)) { toast(`+1 ${BOOST_NAME[k]} yedeğe eklendi.`); renderShop(); animateCount($('#hCoins'), before, save.coins, 500); }
   });
+  $('#iapList').addEventListener('click', e => {
+    const b = e.target.closest('[data-iap]'); if (!b || b.disabled || txOpen) return; sfx.unlock();
+    const key = b.dataset.iap, before = save.coins;
+    txOpen = 'iap:' + key;             // held while the store's sheet is up: nothing else can be bought, spent or granted
+    IAP.buy(key).then(r => {
+      txOpen = null;
+      deliverPurchases();              // same tick as the release: the delivery is the next transaction
+      if (r.ok) { sfx.coin(); toast(key === 'noads' ? 'Reklamsız oyun açıldı. Teşekkürler!' : `+${save.coins - before} jeton eklendi. Teşekkürler!`, 3000); animateCount($('#hCoins'), before, save.coins, 700); }
+      else if (r.reason !== 'cancelled') toast('Satın alma tamamlanamadı.', 3000);
+      renderShop();
+    });
+  });
+  $('#iapRestore').addEventListener('click', () => {
+    if (txOpen) return; sfx.unlock();
+    txOpen = 'iap:restore';
+    IAP.restore().then(r => {
+      txOpen = null;
+      deliverPurchases();
+      toast(r.restored.length ? 'Satın alımların geri yüklendi.' : 'Geri yüklenecek satın alım bulunamadı.', 3000);
+      renderShop();
+    });
+  });
   $('#btnSettings').addEventListener('click', () => { sfx.unlock(); setSoundIcon(); setHapticsIcon(); $('#setReset').dataset.armed = ''; $('#setReset').textContent = 'İlerlemeyi sıfırla'; $('#setPrivacy').hidden = !Ads.privacyOptionsRequired(); el.settingsOv.hidden = false; });
   $('#setPrivacy').addEventListener('click', () => { el.settingsOv.hidden = true; Ads.showPrivacyOptions(); });
   $('#setClose').addEventListener('click', () => { el.settingsOv.hidden = true; });
@@ -5511,7 +5695,7 @@ window.Native.ready(function () {
   $('#setTips').addEventListener('click', () => { resetTuts(); toast('El ipuçları 1, 2, 4, 21, 36 ve 61. bölümlerde yeniden görünecek.', 3000); });
   $('#setReset').addEventListener('click', e => {
     const b = e.currentTarget;
-    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Emin misin? Tekrar dokun: yıldızlar ve jetonlar silinir'; return; }
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = IAP.available() ? 'Emin misin? Tekrar dokun: yıldızlar ve satın aldıkların dahil tüm jetonlar silinir' : 'Emin misin? Tekrar dokun: yıldızlar ve jetonlar silinir'; return; }
     resetSave(); resetTuts();
     store.set('pj-level', '0');
     el.settingsOv.hidden = true; heroTagFor = 0; showHome('home'); toast('İlerleme sıfırlandı.');
@@ -5850,6 +6034,7 @@ window.Native.ready(function () {
     PJA.setStats(() => ({ moves: G.moves, boostersUsed: G.boostersUsed, powerUsed: G.powerUsed, queueLeft: G.queue ? G.queue.length : null,
       fillPct: G.st ? Math.round(E.filledCount(G.st) / (G.st.W * G.st.H) * 100) : null }));
     setSoundIcon(); setHapticsIcon();
+    deliverPurchases();                // anything paid for but not written before the app last closed, and the no-ads entitlement
     $('#helpItems').innerHTML = ['perfume', 'passport', 'console', 'towel', 'kit', 'organizer', 'jewelry', 'lid', 'divider']
       .map(k => `<img src="${iconOf(k)}" alt="" title="${ITEM_NAME[k]}">`).join('');
     $('#hCoinIco').innerHTML = Q8.gcoin(true);

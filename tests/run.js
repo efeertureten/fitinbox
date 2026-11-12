@@ -200,9 +200,23 @@ function checkBuild() {
   check('gerçek reklam kimliklerinin dosyaları git\'te değil', tracked.status === 0 && tracked.stdout.trim() === '', tracked.stdout);
   const defaults = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'ads.config.json'), 'utf8'));
   check('depodaki reklam ayarı test modunda ve kimliksiz', defaults.testing === true && !defaults.rewardedId && !defaults.interstitialId, defaults);
+  check('satın alma yapılandırması yalnızca uygulama build\'inde', !web.includes('window.PJ_IAP =') && app.includes('window.PJ_IAP ='));
+  /* the test store gives purchases away: a build with real ad units (a release build) must refuse to carry it */
+  const localAds = path.join(ROOT, 'src', 'ads.config.local.json');
+  if (fs.existsSync(localAds)) note('src/ads.config.local.json var: "test mağazası + gerçek reklam" build kontrolü ATLANDI (dosyana dokunulmadı)');
+  else {
+    let res;
+    try {
+      fs.writeFileSync(localAds, JSON.stringify({ testing: false, rewardedId: 'ca-app-pub-0000000000000000/1111111111', interstitialId: 'ca-app-pub-0000000000000000/2222222222' }));
+      res = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'build.js'), '--target', 'app'], { encoding: 'utf8' });
+    } finally { fs.rmSync(localAds, { force: true }); }
+    check('test mağazası gerçek reklam birimleriyle aynı build\'e giremiyor', res.status !== 0 && /iap: the test store/.test(res.stderr), { status: res.status, err: res.stderr.slice(0, 200) });
+    const again = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'build.js'), '--target', 'app'], { encoding: 'utf8' });
+    check('geçici dosya silindi, test build\'i yeniden alındı', again.status === 0 && !fs.existsSync(localAds) && /satın alma: TEST/.test(again.stdout), again.stdout);
+  }
 }
 /* what the app build was given: the default test config, or the developer's own src/ads.config.local.json */
-const ADS_CFG = () => JSON.parse((fs.readFileSync(path.join(WWW, 'index.html'), 'utf8').match(/window\.PJ_ADS = (\{.*?\});<\/script>/) || [])[1] || 'null');
+const ADS_CFG = () => JSON.parse((fs.readFileSync(path.join(WWW, 'index.html'), 'utf8').match(/window\.PJ_ADS = (\{.*?\}); window\.PJ_IAP = /) || [])[1] || 'null');
 const TODAY = (() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })();
 
 /* ---------- one engine, end to end ---------- */
@@ -1061,6 +1075,139 @@ async function runEngine(engine) {
   check('arayüzde NaN ya da undefined yok', !/NaN|undefined|null/.test(s.hud), s.hud);
   await clean(p, 'bozuk kayıtla oynarken'); await ctx.close();
 
+  /* ---------- purchases: src/iap.js with its TEST store ---------- */
+  const WALLET = { stars: {}, best: {}, coins: 100, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 12 };
+  const purse = page => page.evaluate(() => {
+    const read = v => { try { return JSON.parse(v || 'null'); } catch (e) { return null; } };
+    return { coins: __pj.save().coins, seen: __pj.save().iapSeen.slice(), noads: IAP.owns('noads'), adsOff: Ads.state().noAds,
+      iap: read(window.__native.prefs.get('pj-iap')), stored: (read(window.__native.prefs.get('pj-save-v1')) || {}).coins, sheets: document.querySelectorAll('#iapTestOv').length };
+  });
+  const iapEvents = page => page.evaluate(() => PJA.events().filter(e => e.name.startsWith('iap_')).map(e => e.name + ':' + (e.props.key || e.props.placement || e.props.restored)));
+  const openShop = async page => { await page.tap('.tab[data-tab=shop]'); await sleep(250); };
+
+  section('[P1] Satın alma: markette test mağazası');
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(WALLET) });
+  await sleep(1200);
+  await openShop(p);
+  s = await p.evaluate(() => ({ box: !document.getElementById('iapBox').hidden, mode: IAP.mode, items: [...document.querySelectorAll('#iapList [data-iap]')].map(b => b.dataset.iap + '=' + b.textContent.trim() + (b.disabled ? '!' : '')),
+    names: [...document.querySelectorAll('#iapList .si-txt b')].map(b => b.textContent), restore: !!document.getElementById('iapRestore') }));
+  check('jeton paketleri ve Reklamsız oyna markette, fiyat mağazadan (TEST)', s.box && s.mode === 'test' && s.items.join() === 'coins_s=TEST,coins_m=TEST,coins_l=TEST,noads=TEST' && s.names.includes('Reklamsız oyna') && s.restore, s);
+  await p.screenshot({ path: path.join(out, 'market-satin-alma.png') });
+  await p.evaluate(() => { document.getElementById('panelShop').scrollTop = 9999; }); await sleep(150);
+  await p.screenshot({ path: path.join(out, 'market-satin-alma-alt.png') });
+  await p.tap('#iapList [data-iap=coins_s]'); await sleep(250);
+  s = Object.assign(await purse(p), { text: await p.textContent('#iapTestOv') });
+  check('test satın alma kartı: gerçek ödeme alınmadığını söylüyor', s.sheets === 1 && /gerçek ödeme alınmaz/.test(s.text) && /300 jeton/.test(s.text), s);
+  await p.screenshot({ path: path.join(out, 'market-test-karti.png') });
+  await p.tap('#iapTestOv [data-a=no]'); await sleep(250);
+  s = Object.assign(await purse(p), { ev: await iapEvents(p) });
+  check('vazgeçince hiçbir şey değişmiyor', s.coins === 100 && s.sheets === 0 && s.seen.length === 0 && !s.ev.some(x => x.startsWith('iap_purchase')), s);
+  await p.tap('#iapList [data-iap=coins_m]'); await sleep(250);
+  s = await p.evaluate(() => {
+    document.querySelector('#iapList [data-iap=coins_l]').click();           // a second purchase under the open sheet
+    document.querySelector('#shopList [data-buy=undo]').click();             // and a coin purchase
+    return { sheets: document.querySelectorAll('#iapTestOv').length, coins: __pj.save().coins, undo: __pj.save().extras.undo };
+  });
+  check('satın alma kartı açıkken ikinci alım ya da jeton harcaması işlenmiyor', s.sheets === 1 && s.coins === 100 && s.undo === 0, s);
+  await p.tap('#iapTestOv [data-a=yes]'); await sleep(350);
+  s = Object.assign(await purse(p), { ev: await iapEvents(p), shop: await p.evaluate(() => document.getElementById('shopCoins').textContent.trim()) });
+  check('onaylayınca tam 800 jeton, iki depoda', s.coins === 900 && s.stored === 900 && s.shop === '900' && s.seen.length === 1, s);
+  check('teslim edildi: bekleyen satın alma kalmadı', !!s.iap && s.iap.pending.length === 0, s.iap);
+  check('olaylar: iap_offer bir kez, iap_purchase', s.ev.filter(x => x === 'iap_offer:shop').length === 1 && s.ev.includes('iap_purchase:coins_m'), s.ev);
+  await p.tap('#shopList [data-buy=undo]'); await sleep(200);
+  check('kilit bırakıldı: alınan jeton harcanabiliyor', (await p.evaluate(() => __pj.save().coins)) === 870 && (await p.evaluate(() => __pj.save().extras.undo)) === 1);
+
+  section('[P2] Satın alma: Reklamsız oyna, sıfırlama ve geri yükleme');
+  await p.tap('#iapList [data-iap=noads]'); await sleep(250);
+  await p.tap('#iapTestOv [data-a=yes]'); await sleep(350);
+  s = Object.assign(await purse(p), await p.evaluate(() => ({ btn: document.querySelector('#iapList [data-iap=noads]').textContent.trim() + (document.querySelector('#iapList [data-iap=noads]').disabled ? '!' : ''),
+    inter: Ads.adsAvailable('interstitial'), rewarded: Ads.canOffer(20) })));
+  check('Reklamsız oyna: geçiş reklamı kapandı, ödüllü reklam açık kaldı', s.noads === true && s.adsOff === true && s.inter === false && s.rewarded === true, s);
+  check('düğme "Alındı" ve kapalı, jeton değişmedi', s.btn === 'Alındı!' && s.coins === 870, s);
+  s = await p.evaluate(() => window.__native.within(IAP.buy('noads'), 3000));
+  check('sahip olunan ürün ikinci kez satın alınamıyor', s.ok === false && s.reason === 'owned', s);
+  await p.tap('.tab[data-tab=home]'); await sleep(200);
+  await p.tap('#btnSettings'); await sleep(200);
+  await p.tap('#setReset'); await sleep(80);
+  check('sıfırlama uyarısı satın alınan jetonları da söylüyor', /satın aldıkların dahil/.test(await p.textContent('#setReset')));
+  await p.tap('#setReset'); await sleep(350);
+  s = await purse(p);
+  check('ilerleme sıfırlanınca jeton 50, Reklamsız oyna duruyor', s.coins === 50 && s.noads === true && s.adsOff === true, s);
+  const account = await p.evaluate(() => window.__native.prefs.get('pj-iap-test-account'));
+  await clean(p, 'satın alma oturumunda'); await ctx.close();
+  ctx = await newContext();   // a new phone with the same store account: nothing but the account's record
+  p = await launch(ctx, { seed: seedFor(WALLET, { 'pj-iap-test-account': account }) });
+  await sleep(1200);
+  s = await purse(p);
+  check('yeni kurulumda Reklamsız oyna kendiliğinden gelmiyor', s.noads === false && s.adsOff === false, s);
+  await openShop(p);
+  await p.tap('#iapRestore'); await sleep(350);
+  s = Object.assign(await purse(p), { ev: await iapEvents(p), toast: await p.textContent('#toast'), btn: await p.evaluate(() => document.querySelector('#iapList [data-iap=noads]').disabled) });
+  check('"Satın alımları geri yükle" Reklamsız oyna\'yı geri getiriyor', s.noads === true && s.adsOff === true && s.btn === true && /geri yüklendi/.test(s.toast) && s.ev.includes('iap_restore:1'), s);
+  check('geri yükleme jeton vermiyor', s.coins === 100, s);
+  await p.tap('#iapRestore'); await sleep(350);
+  check('ikinci geri yükleme bir şey değiştirmiyor', (await purse(p)).coins === 100 && (await purse(p)).iap.pending.length === 0);
+  await clean(p, 'geri yükleme oturumunda'); await ctx.close();
+
+  section('[P3] Satın alma: ödenen şey tam bir kez teslim ediliyor');
+  ctx = await newContext();   // paid, then the app closed before the coins were written
+  p = await launch(ctx, { seed: seedFor(WALLET, { 'pj-iap': JSON.stringify({ noads: false, pending: [{ id: 'test-kapandi', key: 'coins_l' }] }) }) });
+  await sleep(200);
+  s = await purse(p);
+  check('ödenip teslim edilmeden kapanan satın alma açılışta teslim ediliyor', s.coins === 2100 && s.stored === 2100 && s.seen.includes('test-kapandi') && s.iap.pending.length === 0, s);
+  const after = await allPrefs(p);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: after });
+  check('sonraki açılışta tekrar verilmiyor', (await purse(p)).coins === 2100);
+  await clean(p); await ctx.close();
+  ctx = await newContext();   // the coins were written, then the app closed before the purchase left the pending list
+  p = await launch(ctx, { seed: Object.assign({}, after, { 'pj-iap': JSON.stringify({ noads: false, pending: [{ id: 'test-kapandi', key: 'coins_l' }] }) }) });
+  await sleep(200);
+  s = await purse(p);
+  check('yazılmış ama listeden silinmemiş satın alma ikinci kez ödemiyor', s.coins === 2100 && s.iap.pending.length === 0, s);
+  await clean(p); await ctx.close();
+  ctx = await newContext();   // paid at the store, but the game could not write it
+  p = await launch(ctx, { seed: seedFor(WALLET) });
+  s = await p.evaluate(async () => {
+    const buying = IAP.buy('coins_s');                               // straight to the store: the game's own handler is not involved
+    await new Promise(r => setTimeout(r, 50));
+    document.querySelector('#iapTestOv [data-a=yes]').click();
+    const res = await window.__native.within(buying, 3000);
+    IAP.deliver(() => false);
+    IAP.deliver(() => { throw new Error('game could not write'); });
+    await new Promise(r => setTimeout(r, 80));
+    return { res, coins: __pj.save().coins, pending: JSON.parse(window.__native.prefs.get('pj-iap')).pending.length };
+  });
+  check('oyun yazamadıysa satın alma bekleyenlerde kalıyor, kaybolmuyor', s.res.ok === true && s.coins === 100 && s.pending === 1, s);
+  const owed = await allPrefs(p);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: owed });
+  await sleep(200);
+  s = await purse(p);
+  check('ve sonraki açılışta teslim ediliyor', s.coins === 400 && s.iap.pending.length === 0, s);
+  await clean(p); await ctx.close();
+  for (const [name, raw] of [['yarım JSON', '{"noads":tr'], ['bilinmeyen ürün ve yanlış tipler', '{"noads":"evet","pending":[{"id":"x","key":"coins_xxl"},{"id":5,"key":"coins_s"},null,"a"]}']]) {
+    ctx = await newContext();
+    p = await launch(ctx, { seed: seedFor(WALLET, { 'pj-iap': raw }) });
+    await sleep(200);
+    s = Object.assign(await purse(p), { screen: await p.evaluate(() => __pj.G.screen) });
+    check(`bozuk pj-iap (${name}): oyun açılıyor, bedava bir şey verilmiyor`, s.screen === 'home' && s.coins === 100 && s.noads === false, s);
+    await clean(p); await ctx.close();
+  }
+  ctx = await newContext(PHONES.se);
+  p = await launch(ctx, { seed: seedFor(WALLET) });
+  await openShop(p);
+  s = await fits(p, ['#shopCoins']);
+  check('375×667 market sayfayı taşırmıyor, paketler panel içinde kayıyor', !s.over && s.off.length === 0 && (await p.evaluate(() => { const el = document.getElementById('panelShop'); return el.scrollHeight > el.clientHeight; })), s);
+  await p.tap('#iapList [data-iap=coins_l]'); await sleep(250);
+  s = await fits(p, ['#iapTestOv [data-a=yes]', '#iapTestOv [data-a=no]']);
+  check('375×667 test satın alma kartı sığıyor', !s.over && s.off.length === 0, s);
+  await p.tap('#iapTestOv [data-a=no]'); await sleep(200);
+  await clean(p, '375×667 markette'); await ctx.close();
+
   section('[12] İnternet');
   check('uygulama hiçbir dış adrese istek yapmadı', externals.length === 0, externals.slice(0, 5));
 
@@ -1125,6 +1272,9 @@ async function runEngine(engine) {
     s = await shown(p, ['#failOv', '#fAd', '#fRestart']);
     check('web: Out of Space kartında reklam düğmesi yok', s['#failOv'] === true && s['#fAd'] === false && s['#fRestart'] === true, s);
     check('web: pj-ads yazılmıyor', (await p.evaluate(() => localStorage.getItem('pj-ads'))) === null);
+    s = await p.evaluate(async () => ({ cfg: typeof window.PJ_IAP, mode: IAP.mode, available: IAP.available(), products: IAP.products().length, buy: await Promise.race([IAP.buy('coins_l'), new Promise(r => setTimeout(() => r({ timedOut: true }), 3000))]), restore: await Promise.race([IAP.restore(), new Promise(r => setTimeout(() => r({ timedOut: true }), 3000))]),
+      box: document.getElementById('iapBox').hidden, coins: __pj.save().coins, key: localStorage.getItem('pj-iap') }));
+    check('web: satın alma yok, her çağrı sessizce "yok" diyor', s.cfg === 'undefined' && s.mode === 'off' && s.available === false && s.products === 0 && s.buy.ok === false && s.restore.ok === false && s.box === true && s.key === null, s);
     check('web: reklam çağrılarında konsol temiz', p.errs.length === 0, p.errs);
     await p.close(); await webCtx.close(); web.server.close();
   }

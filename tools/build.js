@@ -24,10 +24,18 @@ function adsConfig() {
   if (!cfg.testing && !cfg.rewardedId) throw new Error('ads: testing is off but rewardedId is missing (src/ads.config.local.json)');
   return cfg;
 }
+/* purchases: like ads, only the app build is told about them. 'test' is a store that takes no money, so it must never
+   reach a build that carries real ad units: that is what a release build looks like. 'off' hides purchases altogether. */
+function iapConfig(ads) {
+  const cfg = JSON.parse(read('src/iap.config.json'));
+  if (cfg.mode !== 'off' && cfg.mode !== 'test') throw new Error(`iap: unknown mode: ${cfg.mode}`);
+  if (cfg.mode === 'test' && !ads.testing) throw new Error('iap: the test store gives purchases away, it cannot ship next to real ad units. Set "mode": "off" in src/iap.config.json');
+  return cfg;
+}
 const page = read('src/page.html').replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '');
 const cut = page.search(/<svg width="0" height="0"|<div id="app">/);   // body starts at the shared SVG sprites (if any), else at #app
 const head = page.slice(0, cut).trim(), body = page.slice(cut).trim();
-const render = adsCfg => `<!doctype html>
+const render = appCfg => `<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8">
@@ -58,8 +66,11 @@ ${read('src/analytics.js')}
 <script>
 ${read('src/native.js')}
 </script>
-${adsCfg}<script>
+${appCfg}<script>
 ${read('src/ads.js')}
+</script>
+<script>
+${read('src/iap.js')}
 </script>
 <script>
 ${read('src/game.js')}
@@ -84,18 +95,18 @@ const APP_SWAPS = [
 ];
 
 if (target === 'app') {
-  const ads = adsConfig();
+  const ads = adsConfig(), iap = iapConfig(ads);
   const app = APP_SWAPS.reduce((out, [from, to]) => {
     if (!out.includes(from)) throw new Error(`--target app: not found in page: ${from}`);
     return out.replace(from, () => to);
-  }, render(`<script>window.PJ_ADS = ${JSON.stringify(ads)};</script>\n`));
+  }, render(`<script>window.PJ_ADS = ${JSON.stringify(ads)}; window.PJ_IAP = ${JSON.stringify(iap)};</script>\n`));
   const remote = app.match(/https?:\/\/(?!www\.w3\.org)[^"'\s)]+/);   // the store build must open with no network
   if (remote) throw new Error(`--target app: remote URL left in page: ${remote[0]}`);
   const www = path.join(ROOT, 'www');
   fs.rmSync(www, { recursive: true, force: true });
   fs.cpSync(path.join(ROOT, 'vendor'), path.join(www, 'vendor'), { recursive: true });
   fs.writeFileSync(path.join(www, 'index.html'), app);
-  console.log('www/index.html', (app.length / 1024).toFixed(1) + ' KB', ads.testing ? '· reklam: TEST' : '· reklam: GERÇEK birimler');
+  console.log('www/index.html', (app.length / 1024).toFixed(1) + ' KB', ads.testing ? '· reklam: TEST' : '· reklam: GERÇEK birimler', iap.mode === 'test' ? '· satın alma: TEST (para alınmaz)' : '· satın alma: kapalı');
 } else {
   fs.writeFileSync(path.join(ROOT, 'index.html'), html);
   console.log('index.html', (html.length / 1024).toFixed(1) + ' KB');

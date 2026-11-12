@@ -8,6 +8,7 @@
    Ads (src/ads.js) report through:
      PJA.adOffer(placement) · PJA.adShown(placement, format) · PJA.adCompleted(placement, rewarded, format)
      PJA.adFailed(placement, reason, format) · PJA.adCapHit()
+   Purchases (src/iap.js): PJA.iapOffer(placement) · PJA.iapPurchase(productId, price, key, mode) · PJA.iapRestore(restored)
    ========================================================================== */
 (function (g) {
   'use strict';
@@ -159,6 +160,9 @@
     adCompleted(placement, rewarded, format) { send('ad_completed', { placement, rewarded: !!rewarded, format, level: lvl ? lvl.level : null }); },
     adFailed(placement, reason, format) { send('ad_failed', { placement, reason: String(reason || '').slice(0, 80), format, level: lvl ? lvl.level : null }); },
     adCapHit() { send('ad_daily_cap_hit', { level: lvl ? lvl.level : null }); },
+    iapOffer(placement) { send('iap_offer', { placement }); },
+    iapPurchase(productId, price, key, mode) { send('iap_purchase', { productId, price, key, mode }); },
+    iapRestore(restored) { send('iap_restore', { restored }); },
     feature(name, props) { send('feature_use', Object.assign({ feature: name, screen: scr, level: lvl ? lvl.level : null }, props || {})); },
     frame() {
       const t = now();
