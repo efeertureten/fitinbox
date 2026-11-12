@@ -5,6 +5,9 @@ App/App/public
 DerivedData
 xcuserdata
 
+# Gerçek AdMob uygulama kimliği (bkz. AdMob.xcconfig)
+AdMob.local.xcconfig
+
 # Cordova plugins for Capacitor
 capacitor-cordova-ios-plugins
 

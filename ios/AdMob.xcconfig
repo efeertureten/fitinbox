@@ -1,0 +1,11 @@
+// AdMob uygulama kimliği. Info.plist bunu GADApplicationIdentifier = $(ADMOB_APP_ID) olarak okur.
+//
+// Aşağıdaki değer Google'ın herkese açık ÖRNEK uygulama kimliğidir: yalnızca test reklamı verir.
+// Gerçek kimlik bu dosyaya yazılmaz. ios/AdMob.local.xcconfig dosyasını oluştur (git'e girmez) ve içine şunu koy:
+//
+//     ADMOB_APP_ID = ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+//
+// Kimlik boş ya da hatalı biçimdeyse Google Mobile Ads SDK'sı uygulamayı açılışta çökertir.
+ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
+
+#include? "AdMob.local.xcconfig"
