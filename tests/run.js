@@ -1016,6 +1016,51 @@ async function runEngine(engine) {
   check('kilit bırakıldı: kazanılan booster kullanılabiliyor', s['#buyOv'] === false && s['#shakePick'] === true, s);
   await clean(p, 'kilit oturumunda'); await ctx.close();
 
+  section('[E5] Kayıt bütünlüğü: pj-save-checksum');
+  const integrity = page => page.evaluate(() => PJA.events().filter(e => e.name === 'save_integrity').map(e => e.props.state));
+  const allPrefs = page => page.evaluate(() => Object.fromEntries(window.__native.prefs));
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(SAVED) });   // written before checksums existed
+  await sleep(100);
+  s = await p.evaluate(() => ({ game: __pj.save(), pref: window.__native.prefs.get('pj-save-checksum'), ls: localStorage.getItem('pj-save-checksum') }));
+  check('checksum\'sız eski kayıt aynen kabul edildi', s.game.coins === 777 && s.game.unlocked === 7 && s.game.extras.undo === 1 && s.game.stars[1] === 3 && s.game.best[1] === 9 && (await integrity(p)).length === 0, s);
+  check('ve iki depoda imzalandı', /^[0-9a-f]{8}$/.test(s.pref || '') && s.pref === s.ls, s);
+  const signed = await allPrefs(p);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: signed });
+  s = { game: await p.evaluate(() => __pj.save()), ev: await integrity(p) };
+  check('imzalı kayıt sorunsuz açılıyor', s.game.coins === 777 && s.ev.length === 0, s);
+  await clean(p); await ctx.close();
+  const edited = Object.assign({}, signed, { 'pj-save-v1': JSON.stringify(Object.assign(JSON.parse(signed['pj-save-v1']), { coins: 999999 })) });
+  ctx = await newContext();
+  p = await launch(ctx, { seed: edited });
+  await sleep(100);
+  s = { game: await p.evaluate(() => __pj.save()), ev: await integrity(p), screen: await p.evaluate(() => __pj.G.screen) };
+  check('elle değiştirilmiş kayıt: oyun açılıyor, save_integrity "mismatch" bildiriliyor', s.screen === 'home' && s.ev.join() === 'mismatch', s);
+  check('varsayılan politika (flag): oyuncudan bir şey alınmıyor', s.game.coins === 999999 && s.game.unlocked === 7, s.game);
+  const resigned = await allPrefs(p);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: resigned });
+  check('bir kez bildirildi: sonraki açılışta tekrar bildirilmiyor', (await integrity(p)).length === 0 && (await p.evaluate(() => __pj.save().coins)) === 999999);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: { 'pj-save-v1': '{"coins":12,"extr', 'pj-save-checksum': 'deadbeef', 'pj-level': '8' } });
+  await sleep(100);
+  s = { game: await p.evaluate(() => __pj.save()), ev: await integrity(p), screen: await p.evaluate(() => __pj.G.screen), stored: await allPrefs(p) };
+  check('okunamayan kayıt: oyun yeni kayıtla açılıyor, son oynanan bölüm korunuyor', s.screen === 'home' && s.game.coins === 50 && s.game.unlocked === 9 && s.ev.join() === 'unreadable', s);
+  check('bozuk kayıt temiz ve imzalı olanla değiştirildi', JSON.parse(s.stored['pj-save-v1']).coins === 50 && s.stored['pj-save-checksum'] !== 'deadbeef', s.stored);
+  await clean(p); await ctx.close();
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor({ coins: 'abc', extras: { undo: -5, vac: 1e99, shake: null }, stars: { 1: 99, x: 3, 7: '2', '-4': 3 }, best: 'yok', chests: -1, unlocked: 'zz' }) });
+  await p.evaluate(() => { __pj.enterPlay(0); });
+  await playReady(p); await sleep(300);
+  s = await p.evaluate(() => ({ game: __pj.save(), hud: ['nUndo', 'nVac', 'nShake', 'hudCoins'].map(id => (document.getElementById(id) || {}).textContent).join(' ') }));
+  check('anlamsız tipler temizlendi', s.game.coins === 0 && s.game.extras.undo === 0 && s.game.extras.vac === 9999 && s.game.extras.shake === 0 && JSON.stringify(s.game.stars) === '{"1":3,"7":2}' && JSON.stringify(s.game.best) === '{}' && s.game.chests === 0 && s.game.unlocked === 1, s.game);
+  check('arayüzde NaN ya da undefined yok', !/NaN|undefined|null/.test(s.hud), s.hud);
+  await clean(p, 'bozuk kayıtla oynarken'); await ctx.close();
+
   section('[12] İnternet');
   check('uygulama hiçbir dış adrese istek yapmadı', externals.length === 0, externals.slice(0, 5));
 
@@ -1063,6 +1108,11 @@ async function runEngine(engine) {
     await p.evaluate(() => { Ads.levelDone(50); });
     check('web: reklam katmanı kapalı, her çağrı sessizce "reklam yok" diyor', s.st.phase === 'off' && s.cfg === 'undefined' && s.offer === false && s.due === false && s.init === 'off' && s.rew.rewarded === false && s.inter.shown === false && s.privacy === false, s);
     if (await p.$('.pja-note [data-a=ok]')) await p.tap('.pja-note [data-a=ok]');   // the playtest notice sits over the booster row
+    await p.evaluate(() => { document.querySelector('.tab[data-tab=shop]').click(); });
+    await sleep(200);
+    await p.evaluate(() => { document.querySelector('#shopList [data-buy=undo]').click(); });
+    s = await p.evaluate(() => ({ save: JSON.parse(localStorage.getItem('pj-save-v1')), sum: localStorage.getItem('pj-save-checksum') }));
+    check('web: alımda kayıt ve checksum birlikte yazılıyor', s.save.coins === 20 && s.save.extras.undo === 1 && /^[0-9a-f]{8}$/.test(s.sum || ''), s);
     await p.evaluate(() => { __pj.enterPlay(44); });
     await p.waitForFunction(() => __pj.G.screen === 'play' && __pj.G.busy === 0, null, { timeout: 30000 });
     await sleep(1800);                                                                // level 45 opens with its "ZOR BÖLÜM" card

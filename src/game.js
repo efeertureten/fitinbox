@@ -1872,19 +1872,56 @@ window.Native.ready(function () {
   ];
   const ZERO_GAP_LEVELS = new Set([20, 30, 40, 50, 60, 70, 80, 90, 100]);
   const HARD_MAP_LEVELS = new Set([15, 25, 35, 45, 55, 65, 75, 85, 95]);
-  function loadSave() {
-    let s = null;
-    try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { s = null; }
-    if (!s || typeof s !== 'object') {
-      let old = 0; try { old = parseInt(localStorage.getItem('pj-level') || '0', 10) || 0; } catch (e) { old = 0; }
-      s = { stars: {}, best: {}, coins: 50, extras: {}, chests: 0, unlocked: Math.max(1, old + 1) };
-    }
-    s.stars = s.stars || {}; s.best = s.best || {}; s.extras = Object.assign({ undo: 0, vac: 0, shake: 0 }, s.extras || {});
-    s.coins = Math.max(0, s.coins | 0); s.chests = s.chests | 0; s.unlocked = Math.max(1, s.unlocked | 0);
-    return s;
+  /* ---------- save integrity ----------
+     pj-save-checksum is a plain hash of the fields that matter. It is not a lock (anyone can read this file): it only tells
+     a damaged or hand-edited save from one the game wrote, so the game can carry on instead of choking on it.
+     ON_MISMATCH: 'flag' keeps the tidied save and reports save_integrity · 'ignore' keeps it silently · 'reset' starts over.
+     The save and its checksum are two separate writes, so a crash between them looks exactly like tampering:
+     that is why the default does not take anything away from the player. */
+  const SUM_KEY = 'pj-save-checksum', ON_MISMATCH = 'flag';
+  const whole = (v, lo, hi) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; };
+  function tidySave(s) {
+    const levels = (map, lo, hi) => {
+      const out = {};
+      if (map && typeof map === 'object') for (const k of Object.keys(map)) { const n = Number(k); if (Number.isInteger(n) && n >= 1 && n <= 100000) out[n] = whole(map[k], lo, hi); }
+      return out;
+    };
+    const e = (s.extras && typeof s.extras === 'object') ? s.extras : {};
+    return { stars: levels(s.stars, 1, 3), best: levels(s.best, 1, 1e9), coins: whole(s.coins, 0, 9999999),
+      extras: { undo: whole(e.undo, 0, 9999), vac: whole(e.vac, 0, 9999), shake: whole(e.shake, 0, 9999) },
+      chests: whole(s.chests, 0, 100000), unlocked: whole(s.unlocked, 1, 100000) };
   }
-  const save = loadSave();
-  function persist() { store.set(SAVE_KEY, JSON.stringify(save)); }
+  function saveSum(s) {
+    const stars = Object.keys(s.stars).sort((a, b) => a - b).map(k => k + ':' + s.stars[k]).join(',');
+    const text = ['v1', s.coins, s.extras.undo, s.extras.vac, s.extras.shake, s.chests, s.unlocked, stars].join('|');
+    let h = 0x811C9DC5;                                   // FNV-1a
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+  const stored = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  /* integrity: new (no save yet) · ok · unsigned (written before checksums existed: accepted) · mismatch · unreadable */
+  function loadSave() {
+    const raw = stored(SAVE_KEY);
+    let s = null, integrity = 'new';
+    if (raw != null) {
+      try { s = JSON.parse(raw); } catch (e) { s = null; }
+      integrity = s && typeof s === 'object' && !Array.isArray(s) ? 'ok' : 'unreadable';
+    }
+    if (integrity === 'ok') {
+      s = tidySave(s);
+      const sum = stored(SUM_KEY);
+      integrity = sum == null ? 'unsigned' : sum === saveSum(s) ? 'ok' : 'mismatch';
+    }
+    if (integrity === 'new' || integrity === 'unreadable' || (integrity === 'mismatch' && ON_MISMATCH === 'reset')) {
+      const old = parseInt(stored('pj-level') || '0', 10) || 0;      // the last level played survives a lost save
+      s = tidySave({ coins: 50, unlocked: old + 1 });
+    }
+    return { s, integrity };
+  }
+  const loaded = loadSave(), save = loaded.s;
+  function persist() { store.set(SAVE_KEY, JSON.stringify(save)); store.set(SUM_KEY, saveSum(save)); }
+  if (loaded.integrity !== 'new' && loaded.integrity !== 'ok') persist();   // from here on the stored save is tidy and signed
+  if (loaded.integrity === 'unreadable' || (loaded.integrity === 'mismatch' && ON_MISMATCH !== 'ignore')) PJA.track('save_integrity', { state: loaded.integrity, policy: ON_MISMATCH });
   function totalStars() { let t = 0; for (const k in save.stars) if (+k <= MAX_LEVEL) t += save.stars[k]; return t; }
   function chestState() { const t = totalStars(), into = t - save.chests * CHEST_EVERY; return { into: Math.max(0, into), ready: into >= CHEST_EVERY }; }
 
