@@ -102,7 +102,7 @@ WHERE event = 'booster_use' AND properties.release = 'v11-playtest'
 GROUP BY booster, source
 ORDER BY uses DESC
 ```
-`source`: `free` (bölümün kendi hakkı) ya da `owned` (satın alınmış veya sandıktan gelen). Satın almalar için `booster_buy`, jeton yetmeyince açılan pencere için `booster_offer` (`can_afford`) olaylarına bak.
+`source`: `free` (bölümün kendi hakkı), `owned` (satın alınmış, sandıktan ya da reklamdan gelen yedek) ya da `ad` (Out of Space'te reklamla geri alma; yalnızca uygulamada). Satın almalar için `booster_buy`, jeton yetmeyince açılan pencere için `booster_offer` (`can_afford`) olaylarına bak.
 
 ### 3.5 En çok tekrarlanan uyarılar (neye takılıyorlar)
 ```sql
@@ -149,6 +149,7 @@ LIMIT 30
 | `move_rejected` | Turuncu uyarı gösterilince | `reason` (uyarı metni), `level` |
 | `tutorial_step` | El ipucu adımı ilk kez başarılınca | `kind` (gate, slide, axis, towel, lid), `time_sec` |
 | `chest_open` | Yıldız sandığı açılınca | `chest_no`, `kind`, `stars` |
+| `ad_offer` / `ad_shown` / `ad_completed` / `ad_failed` / `ad_daily_cap_hit` | Reklam teklifi ve gösterimi (yalnızca uygulamada; web'de reklam yok) | `placement`, `rewarded`, `format`, `reason`. Ayrıntı: `docs/monetization-todo.md` Bölüm 8 |
 | `session_end` | Sayfa kapanınca | `duration_sec`, `levels_started`, `levels_won`, `max_level`, `screen_totals` |
 | `js_error` | Oyunda hata olunca | `message`, `source`, `line` |
 
