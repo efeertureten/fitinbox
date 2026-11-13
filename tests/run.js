@@ -1019,6 +1019,19 @@ async function runEngine(engine) {
   check('aynı yıldızla tekrar bitirmek jeton vermiyor', b2.coins === a.coins && b2.stars === a.stars, { a, b2 });
   await clean(p, 'market oturumunda'); await ctx.close();
 
+  section('[E3b] Ekonomi: sandık sonsuz bölümlerde de açılıyor');
+  const campaign = {}; for (let n = 1; n <= 100; n++) campaign[n] = 3;
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor({ stars: Object.assign({}, campaign, { 101: 3, 102: 3, 103: 3, 104: 3, 105: 3 }), best: {}, coins: 0, extras: { undo: 0, vac: 0, shake: 0 }, chests: 20, unlocked: 106 }) });
+  s = await p.evaluate(() => ({ pill: document.getElementById('hStars').textContent, chest: document.getElementById('chestTxt').textContent, ready: document.getElementById('btnChest').classList.contains('ready') }));
+  check('300 yıldızdan sonra sonsuz bölüm yıldızları sandığa sayılıyor', s.pill === '315' && s.chest === 'AÇ!' && s.ready, s);
+  await p.tap('#btnChest'); await sleep(300);
+  s = await p.evaluate(() => ({ coins: __pj.save().coins, chests: __pj.save().chests, chest: document.getElementById('chestTxt').textContent }));
+  check('21. sandık açıldı: +60 jeton, sayaç sıfırdan', s.coins === 60 && s.chests === 21 && s.chest === '0/15', s);
+  await p.tap('.tab[data-tab=map]'); await sleep(300);
+  check('haritada kampanya yıldızı 300/300 kalıyor', /300\s*\/300/.test(await p.textContent('#mapStars')), await p.textContent('#mapStars'));
+  await clean(p, 'sonsuz sandık oturumunda'); await ctx.close();
+
   section('[E4] Ekonomi: reklam açıkken başka işlem yok');
   ctx = await newContext();
   p = await launch(ctx, { seed: seedFor(BROKE) });

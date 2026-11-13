@@ -32,7 +32,7 @@ Bavuldaki eşyalar bu tasarımlara göre Three.js'te modellenir; kuyruk tepsisin
 - Alt menü: **Market** (jetonla yedek booster; uygulamada ayrıca jeton paketleri ve Reklamsız oyna), **Ana Sayfa**, **Bölümler** (100 bölümün faz faz haritası, kazanılan yıldızlar, açık bölümler tekrar oynanabilir).
 - Bavul kapanınca **yıldız ekranı** gelir. Her hedef bir yıldız: bavulu kapat, Vakum ve Silkele kullanma, en fazla `ceil(çözüm adımı × 1,1) + 1` hamle. Ekranda süre, doluluk ve kazanılan jeton görünür. Ekrana dokunmak ana sayfaya döner.
 - Jeton: bir bölümü ilk bitirişte 10 + yıldız başına 5. Tekrar oynayınca sadece yeni kazanılan yıldız başına 5.
-- **Yıldız sandığı:** her 15 yıldızda açılır, 60 jeton ve sırayla bir yedek booster verir.
+- **Yıldız sandığı:** her 15 yıldızda açılır, 60 jeton ve sırayla bir yedek booster verir. Sonsuz bölümlerin yıldızları da sayılır; haritadaki "X/300" yalnızca 100 bölümlük kampanyayı gösterir.
 - Booster bitince düğmesinde **+** görünür. Dokununca jetonla alma penceresi açılır (Geri Al 30, Silkele 50, Vakum 60). Bölümün kendi hakları bitince yedekler kullanılır.
 - İlerleme tarayıcının `localStorage`'ında tutulur (`pj-save-v1`); uygulamada iOS bu depoyu silebileceği için Preferences'a da yazılır ve açılışta geri yüklenir. Ayarlar'dan ses, titreşim, el ipuçları ve ilerlemeyi sıfırlama yönetilir. Bütün anahtarlar aşağıda, [Kayıt anahtarları](#kayıt-anahtarları) bölümünde.
 

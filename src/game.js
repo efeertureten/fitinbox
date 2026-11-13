@@ -1923,8 +1923,11 @@ window.Native.ready(function () {
   function persist() { store.set(SAVE_KEY, JSON.stringify(save)); store.set(SUM_KEY, saveSum(save)); }
   if (loaded.integrity !== 'new' && loaded.integrity !== 'ok') persist();   // from here on the stored save is tidy and signed
   if (loaded.integrity === 'unreadable' || (loaded.integrity === 'mismatch' && ON_MISMATCH !== 'ignore')) PJA.track('save_integrity', { state: loaded.integrity, policy: ON_MISMATCH });
-  function totalStars() { let t = 0; for (const k in save.stars) if (+k <= MAX_LEVEL) t += save.stars[k]; return t; }
-  function chestState() { const t = totalStars(), into = t - save.chests * CHEST_EVERY; return { into: Math.max(0, into), ready: into >= CHEST_EVERY }; }
+  /* the map counts the 100-level campaign (out of 300); the chest and the home pill count every star, endless levels too,
+     so chests keep coming after the campaign (docs/ekonomi-raporu.md, option D) */
+  function campaignStars() { let t = 0; for (const k in save.stars) if (+k <= MAX_LEVEL) t += save.stars[k]; return t; }
+  function allStars() { let t = 0; for (const k in save.stars) t += save.stars[k]; return t; }
+  function chestState() { const t = allStars(), into = t - save.chests * CHEST_EVERY; return { into: Math.max(0, into), ready: into >= CHEST_EVERY }; }
 
   /* ======================================================================
      ECONOMY — coins and boosters change only in this section, one transaction at a time.
@@ -2270,7 +2273,7 @@ window.Native.ready(function () {
   }
   const tierFor = n => n <= 100 ? E.tierOf(n) : (n % 10 === 0 ? 'super' : n % 10 === 5 ? 'hard' : 'normal');
   function updateHome(fromCoins) {
-    const n = nextLevel(), t = totalStars(), ch = chestState();
+    const n = nextLevel(), t = allStars(), ch = chestState();
     $('#hStars').textContent = t;
     if (fromCoins != null) animateCount($('#hCoins'), fromCoins, save.coins, 900); else $('#hCoins').textContent = save.coins;
     $('#playNum').textContent = n;
@@ -2312,7 +2315,7 @@ window.Native.ready(function () {
   const IAP_NAME = { coins_s: 'Bir avuç jeton', coins_m: 'Jeton kesesi', coins_l: 'Jeton sandığı', noads: 'Reklamsız oyna' };
   const NOADS_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="4" fill="#fff" stroke="#18213D" stroke-width="2"/><path d="M10 8.6v6.8l5.6-3.4z" fill="#7B55F0" stroke="#18213D" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 21 20 3" stroke="#18213D" stroke-width="4.6" stroke-linecap="round"/><path d="M4 21 20 3" stroke="#FF4D5A" stroke-width="2.4" stroke-linecap="round"/></svg>';
   function renderMap() {
-    const t = totalStars(), cur = nextLevel();
+    const t = campaignStars(), cur = nextLevel();
     $('#mapStars').innerHTML = `${starSVG(true, 18)} <b>${t}</b>/300`;
     let html = '';
     for (const ph of PHASES) {
@@ -2336,7 +2339,7 @@ window.Native.ready(function () {
     if (!ch.ready) { toast(`Sandık ${CHEST_EVERY} yıldızda açılır. ${CHEST_EVERY - ch.into} yıldız kaldı.`); sfx.deny(); return; }
     const before = save.coins, k = ['undo', 'vac', 'shake'][save.chests % 3];
     if (!payChest(k)) return;
-    tell(() => PJA.chest({ chest_no: save.chests, kind: k, stars: totalStars() }));
+    tell(() => PJA.chest({ chest_no: save.chests, kind: k, stars: allStars() }));
     sfx.win(); haptic(30);
     if (!REDUCED) gsap.fromTo(el.btnChest, { scale: 1 }, { scale: 1.25, duration: 0.15, yoyo: true, repeat: 1, ease: 'power2.out' });
     toast(`Yıldız sandığı açıldı: +${CHEST_COINS} jeton ve +1 ${BOOST_NAME[k]}.`, 3200);

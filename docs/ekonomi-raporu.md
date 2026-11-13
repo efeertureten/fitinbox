@@ -1,6 +1,8 @@
 # Fit in Box: Ekonomi Dengesi Raporu
 
-12 Kasım 2026. Bu bir inceleme raporudur: **hiçbir fiyat, ödül ya da hak sayısı değiştirilmedi.** Sayılar koddan (`src/game.js`, `src/levels.js`) hesaplandı; oyuncu verisi içermez. Öneriler senin kararını bekliyor.
+12 Kasım 2026. Bu bir inceleme raporudur: **hiçbir fiyat, ödül ya da hak sayısı değiştirilmedi.**
+
+> **Durum (13 Kasım 2026):** Önerim olan A + D onaylandı. **D uygulandı:** sandık artık tüm yıldızları (sonsuz bölümler dahil) sayıyor; 300 yıldızdan sonra da açılmaya devam ediyor. Ana ekrandaki yıldız sayısı da tüm yıldızları gösteriyor, haritadaki "X/300" yalnızca 100 bölümlük kampanyayı. **A:** fiyat, ödül ve hak sayısı değişmedi; B ve C playtest verisini bekliyor. Sayılar koddan (`src/game.js`, `src/levels.js`) hesaplandı; oyuncu verisi içermez. Öneriler senin kararını bekliyor.
 
 ## Kısa sonuç
 
@@ -85,7 +87,7 @@ Hiçbiri uygulanmadı. Yanlarında neye dokunacakları yazıyor.
 | A | Hiçbir şeyi değiştirme, önce veriyi gör | Risk yok. Playtest'te `booster_use` (`source`), `booster_offer` ve `ad_offer` oranlarına bak | Yok |
 | B | Bedava hakları kademeli azalt (ör. 20'den sonra Geri Al 5 → 3, Vakum 2 → 1) | Market ve reklam talebi artar; zor bölümlerde hayal kırıklığı riski | `src/levels.js` → `designLevel` içindeki `boosters`. **Üreteç bu alanı okumuyor: bölümler değişmez, bake gerekmez.** Yine de senin onayın şart |
 | C | Günlük reklam sınırını 10'dan 5–6'ya indir | Jeton ve jeton paketi değer kazanır; reklam geliri tavanı düşer | `src/ads.js` → `DAILY_REWARDED` |
-| D | Sonsuz modda sandığı sürdür (tüm yıldızları say) | Sonsuz modda hedef kalır; gelir yıldız başına yaklaşık 4 jeton artar, yine doğrusal | `src/game.js` → `totalStars` |
+| D *(13 Kasım'da uygulandı)* | Sonsuz modda sandığı sürdür (tüm yıldızları say) | Sonsuz modda hedef kalır; gelir yıldız başına yaklaşık 4 jeton artar, yine doğrusal | `src/game.js` → `totalStars` |
 | E | Üçüncü yıldız eşiğini düzelt | Yıldız adil olur | Zorluk raporundaki bake önerisiyle birlikte |
 | F | Jeton paketlerini bu fiyatlara göre boyutla | Bkz. Faz 3: 1 paket ≈ 10 / 30 / 80 Geri Al gibi | `src/iap.js` ürün tablosu |
 

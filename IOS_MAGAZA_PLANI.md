@@ -37,8 +37,8 @@
 | Konu | Durum | Nerede |
 | --- | --- | --- |
 | Kayıt özeti tutmazsa ne olsun | Şu an `flag` (devam et, bildir). Seçenekler: `flag`, `ignore`, `reset` | `src/game.js` → `ON_MISMATCH` |
-| Ekonomi | Hiçbir fiyat ya da hak değişmedi; seçenekler A–F | `docs/ekonomi-raporu.md` |
-| Zorluk eğrisi | Hiçbir bölüm değişmedi, bake çalışmadı; öneriler A–E | `docs/zorluk-egrisi-raporu.md` |
+| Ekonomi | A + D uygulandı (sandık sonsuz modda sürüyor); fiyat ve haklar aynı. B, C, F bekliyor | `docs/ekonomi-raporu.md` |
+| Zorluk eğrisi | A ve C uygulandı (10 bölüm, 13 Kasım); B, D, E bekliyor | `docs/zorluk-egrisi-raporu.md` |
 | Satın alma eklentisi, ürün kimlikleri, fiyatlar | Test mağazası çalışıyor, gerçek sürücü yazılmadı | `docs/monetization-todo.md` Bölüm 12 |
 | AdMob kimlikleri, KVKK hedeflemesi, geçiş reklamı kalsın mı | Test kimlikleriyle çalışıyor | `docs/monetization-todo.md` Bölüm 2, 3, 9 |
 | GSAP lisansı | 3.12.5'in ticari kullanım şartı doğrulanmadı; satış açılmadan önce karar | `docs/monetization-todo.md` Bölüm 10 |
@@ -292,7 +292,8 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
 - [x] `pj-save-checksum` ve tip temizliği (`tidySave`). Eski, özetsiz kayıtlar aynen kabul edilir.
 - [ ] **KARAR:** Özet tutmazsa ne olsun (`ON_MISMATCH`; şu an `flag`).
 - [x] Ekonomi dengesi raporu: `docs/ekonomi-raporu.md`. Hiçbir sayı değişmedi.
-- [ ] **KARAR:** Rapordaki seçenekler (A–F).
+- [x] Rapordaki seçeneklerden A + D (13 Kasım): fiyat ve haklar aynı; sandık sonsuz bölümlerin yıldızlarını da sayıyor.
+- [ ] **KARAR:** B, C, F (playtest verisi ve IAP ürünleriyle birlikte).
 
 **Kabul:** `npm test`, `[E1]`–`[E5]`.
 
