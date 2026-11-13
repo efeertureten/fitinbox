@@ -1,8 +1,10 @@
 # Fit in Box: Reklam, Satın Alma ve Gelir, Yapılacaklar
 
-Son güncelleme: 12 Kasım 2026. Reklam kodu hazır ve test modunda çalışıyor; satın alma yalnızca para almayan test mağazasıyla çalışıyor (Bölüm 12). Bu dosya, mağazaya çıkmadan önce **senin** yapman ve karar vermen gerekenleri toplar.
+Son güncelleme: 13 Kasım 2026. Reklam kodu hazır ve test modunda çalışıyor; satın alma yalnızca para almayan test mağazasıyla çalışıyor (Bölüm 12). Bu dosya, mağazaya çıkmadan önce **senin** yapman ve karar vermen gerekenleri toplar.
 
-> **Henüz doğrulanmayan:** Bu makinede Xcode kurulu olmadığı için iOS projesi AdMob ile hiç derlenmedi. JS katmanı, eklentinin gerçek Swift kaynağından üretilen köprüyle test edildi; Swift tarafı sahteydi ve hiçbir gerçek reklam istenmedi. İlk gerçek doğrulama Bölüm 4'teki cihaz listesidir.
+> **Doğrulama durumu (13 Kasım 2026):** Proje Xcode 26.2 ile ilk kez derlendi ve iPhone 17 Pro simülatöründe (iOS 26.2) gerçek Google Mobile Ads SDK'sı ve Google'ın demo reklamlarıyla denendi. Sonuçlar Bölüm 4'te. Gerçek cihazda ve gerçek reklam birimleriyle henüz denenmedi.
+>
+> Bu dosyanın ve 12 Kasım commit mesajlarının ilk halinde "bu makinede Xcode kurulu değil" yazıyordu; bu yanlıştı. Xcode kuruluydu, yalnızca `xcode-select` Command Line Tools'u gösteriyordu.
 
 ## 1. Kodda ne var
 
@@ -83,9 +85,9 @@ Arşiv (Product → Archive) öncesi kontrol:
 - [ ] **app-ads.txt:** App Store kaydındaki geliştirici web sitesinin kökünde yayınlanmalı. Ayrıntı: https://support.google.com/admob/answer/9363762
 - [ ] Blocking controls: uygun olmayan reklam kategorilerini kapat
 
-## 4. Cihazda doğrulanacaklar
+## 4. Simülatörde doğrulananlar ve cihazda kalanlar
 
-Xcode kurulu bir Mac'te, önce test modunda:
+### Nasıl çalıştırılır
 
 ```bash
 npm install
@@ -95,19 +97,47 @@ npm install
 npm run ios
 ```
 
-- [ ] Proje derleniyor. İlk derleme Google Mobile Ads paketlerini indirir
-- [ ] Uygulama açılışta çökmüyor. Çöküyorsa `GADApplicationIdentifier` boş ya da hatalıdır
-- [ ] İlk beş bölümde onay formu, takip izni ve reklam yok
-- [ ] 5. bölümü bitirip ana ekrana dönünce takip izni soruluyor
-- [ ] 7. bölümde jeton 0 iken booster hakkı bitince "Reklam izle" düğmesi var ve test reklamı açılıyor
-- [ ] **Reklamı erken kapatınca booster gelmiyor, kart nedenini yazıyor**
-- [ ] Reklamı sonuna kadar izleyince tam +1 booster geliyor
-- [ ] Out of Space'te reklamla geri alma çalışıyor, aynı bölümde ikinci kez çıkmıyor
-- [ ] Geçiş reklamı yalnızca sonuç ekranından sonra, 3–4 bölümde bir çıkıyor
-- [ ] Reklam sırasında oyunun sesi kesiliyor, dönüşte geri geliyor
+`xcode-select` Command Line Tools'u gösteriyorsa komut satırından derleme için ya sistemi bir kez ayarla (şifre ister):
+
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+```
+
+ya da tek komutluk kullan:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
+```
+
+### Simülatörde gerçek SDK ile doğrulandı (12–13 Kasım 2026)
+
+- [x] Proje derleniyor: 0 hata. Paketler: Google Mobile Ads 13.11.0, UMP 3.1.0, Capacitor 8.6.0
+- [x] `GADApplicationIdentifier` xcconfig'ten hem Debug hem Release'te doğru çözülüyor; 50 SKAdNetwork kimliği pakette
+- [x] Uygulama açılışta çökmüyor, ana ekran doğru çiziliyor
+- [x] Yeni oyuncuda (1. bölüm) AdMob'a hiç dokunulmuyor: onay formu, takip izni ve reklam yok
+- [x] 6. bölümü geçmiş kayıtla ana ekranda önce Google'ın açıklama ekranı ("Our app wants to stay free for you"), ardından takip izni geliyor; izin verilince SDK başlıyor
+- [x] Sıra doğru: `requestConsentInfo` → `trackingAuthorizationStatus` → dinleyiciler → `initialize` → iki reklamın ön yüklemesi. **İki test reklamı da yüklendi**
+- [x] Booster hakkı bitip jeton yetmeyince "Reklam izle: +1 {booster}" düğmesi çıkıyor ve test reklamı açılıyor
+- [x] **Reklam sonuna kadar izlenince tam +1 booster**, jeton değişmiyor, günlük sayaç bugünün tarihiyle artıyor (beş kez denendi)
+- [x] Ödül reklam kapanana kadar yazılmıyor: "Ödül verildi" kartında bir saatten uzun açık bırakılan reklamda kayıt değişmedi, kapanınca tam bir kez yazıldı
+- [x] Reklam kapandıktan sonra yenisi kendiliğinden yükleniyor
+- [x] Uygulama kapatılıp açılınca ilerleme, jeton, yedekler ve reklam sayacı korunuyor
+- [x] "Önce tahta, sonra stok": vakumlanacak büyük eşya kalmayınca Vakum teklif açmıyor; bir şey oynatmayan Silkele hak harcamıyor
+
+**Simülatörde bulunup düzeltilen:** Reklam açılınca oyun kendini duraklatıyordu ("Oyun Duraklatıldı" kartı ödül bildiriminin üstünü kapatıyordu), çünkü iOS tam ekran reklamı "sayfa gizlendi" diye bildiriyor. Artık kendi ödüllü reklamımız açıkken otomatik duraklatma yok; düzeltme simülatörde ve testte doğrulandı.
+
+**Simülatörde üretilemeyen:** Google'ın demo ödüllü reklamında video bitene kadar **kapatma düğmesi yok**. Bu yüzden "reklam erken kapatılırsa ödül yok" dalı gerçek SDK ile denenemedi. Bu dal `npm test` içinde, eklentinin Swift kaynağındaki kuralları izleyen sahte katmanla deneniyor (`[A2]`, `[A8]`, `[A9]`). Gerçek doğrulaması aşağıdaki cihaz listesinde.
+
+### Cihazda kalanlar
+
+- [ ] **Erken kapatılabilen bir reklamda ödül gelmiyor, kart nedenini yazıyor.** Kendi telefonunu `testDevices`'a ekleyip gerçek birimlerle dene; gerçek reklamların çoğu birkaç saniye sonra kapatılabilir
+- [ ] Out of Space'te reklamla geri alma çalışıyor, aynı bölümde ikinci kez çıkmıyor (simülatörde Out of Space'e kadar oynanmadı; ödül yolu booster kartıyla aynı kod)
+- [ ] Geçiş reklamı yalnızca sonuç ekranından sonra, 3–4 bölümde bir çıkıyor (simülatörde yüklendi ama gösterilmedi: üç bölüm bitirmek gerekiyor)
+- [ ] Reklam sırasında oyunun sesi kesiliyor, dönüşte geri geliyor (simülatörde ses doğrulanamaz)
 - [ ] Reklama tıklayıp App Store'a gidince ve geri dönünce oyun bozulmuyor
 - [ ] Uçak modunda oyun açılıyor ve oynanıyor, reklam düğmeleri hiç görünmüyor
 - [ ] Onay formu: `requestConsentInfo`'ya geçici olarak `debugGeography` vererek AEA'da gibi dene. Ayrıntı: https://developers.google.com/admob/ios/privacy
+- [ ] Kendi AdMob kimliğinle açıklama ekranı ve onay formu: Google'ın örnek kimliğinde bir IDFA açıklama mesajı yayınlı olduğu için simülatörde o göründü. Senin kimliğinde ne çıkacağı AdMob'daki mesajlarına bağlı (Bölüm 3)
 
 ## 5. iOS tarafı
 

@@ -12,11 +12,13 @@
 
 ## Güncel durum (önce burayı oku)
 
-> Son güncelleme: 12 Kasım 2026. **Adım 0'dan başlama:** Adım 0, 1, 2, 3 ve 3b–3e'nin kodu yerel `main`'de (12 Kasım'daki commit'ler henüz push edilmedi).
+> Son güncelleme: 13 Kasım 2026. **Adım 0'dan başlama:** Adım 0, 1, 2, 3 ve 3b–3e'nin kodu yerel `main`'de (12–13 Kasım commit'leri henüz push edilmedi).
 
-**Neredeyiz:** iOS projesi **hâlâ hiç derlenmedi**, uygulama gerçek iOS'ta hiç çalışmadı. 12 Kasım'daki çalışma Mac'te yapıldı ama o Mac'te Xcode kurulu değildi; `npm test` Mac'te ilk kez çalıştı ve geçti (603 kontrol). Bu turda Adım 3 gerçek reklam SDK'sıyla tamamlandı ve dört yeni adım eklendi: gerçek reklam (3b), ekonomi mimarisi (3c), satın alma (3d, test mağazası) ve zorluk eğrisi incelemesi (3e, rapor). Hepsi test modunda; mağazaya çıkmadan önce yapılacaklar ve bekleyen kararlar `docs/monetization-todo.md`'de.
+**Neredeyiz:** iOS projesi **ilk kez derlendi ve simülatörde çalıştı** (Xcode 26.2, iPhone 17 Pro, iOS 26.2): ana ekran, kalıcı kayıt ve gerçek Google Mobile Ads SDK'sıyla ödüllü reklam akışı doğrulandı. **Gerçek iPhone'da henüz çalışmadı.** `npm test` Mac'te geçiyor. Bu turda Adım 3 gerçek reklam SDK'sıyla tamamlandı ve dört yeni adım eklendi: gerçek reklam (3b), ekonomi mimarisi (3c), satın alma (3d, test mağazası) ve zorluk eğrisi incelemesi (3e, rapor). Hepsi test modunda; mağazaya çıkmadan önce yapılacaklar ve bekleyen kararlar `docs/monetization-todo.md`'de.
 
-**En büyük belirsizlik aynı:** Xcode derlemesi ve cihaz denemesi. Artık AdMob da projede olduğu için ilk derleme Google Mobile Ads paketlerini de indirecek.
+**Kalan en büyük belirsizlik:** gerçek cihaz (titreşim, ses, performans) ve gerçek reklam birimleri. Simülatörde doğrulananlar ve cihaza kalanlar `docs/monetization-todo.md` Bölüm 4'te.
+
+**Bu Mac'e özgü not:** Xcode kurulu ama `xcode-select` Command Line Tools'u gösteriyor. Komut satırından derlemek için ya `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` (bir kez, şifre ister) ya da komutun başına `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. 12 Kasım'da bu yüzden yanlışlıkla "Xcode kurulu değil" denmişti.
 
 ### Verilen kararlar (yeniden sorma)
 
@@ -60,7 +62,7 @@ npm test
 ### Açık kontroller
 
 **Simülatörde (Adım 1 kabulü):**
-- [ ] Proje Xcode'da derleniyor ve açılıyor
+- [x] Proje Xcode'da derleniyor ve açılıyor (13 Kasım, komut satırından `xcodebuild`; 0 hata)
 - [ ] Wi-Fi kapalıyken uygulama kapatılıp açılınca oyun açılıyor
 - [ ] Açılışta beyaz flaş yok
 - [ ] Option + sürükleme ve çift dokunmayla yakınlaşma yok, kenardan esneme yok
@@ -78,8 +80,9 @@ npm test
 **Mac'te ilk kez:**
 - [x] `npm test` geçiyor. 12 Kasım'da Mac'te çalıştı: önce 203, tur sonunda 603 kontrol, hepsi geçti; ses kontrolleri için ayar gerekmedi
 
-**Reklam ve satın alma (cihazda, Adım 3b ve 3d kabulü):**
-- [ ] `docs/monetization-todo.md` Bölüm 4'teki liste: derleme, test reklamı, erken kapatınca ödül gelmemesi, takip izni, geçiş reklamı aralığı
+**Reklam ve satın alma (Adım 3b ve 3d kabulü):**
+- [x] Simülatörde gerçek SDK ile: derleme, açıklama ekranı ve takip izni, test reklamlarının yüklenmesi, tam izlemede tam +1 booster, günlük sayaç (`docs/monetization-todo.md` Bölüm 4)
+- [ ] Cihazda kalanlar: erken kapatınca ödül gelmemesi (Google'ın demo reklamı erken kapatılamıyor), Out of Space'te reklamla geri alma, geçiş reklamı, ses
 - [ ] Markette jeton paketleri ve Reklamsız oyna görünüyor; test kartı "gerçek ödeme alınmaz" diyor
 
 ### Yapılanlar
@@ -121,6 +124,7 @@ npm test
 - **Reklamla geri alma sınırı:** Plan "fail başına bir kez" diyordu; "bölüm denemesi başına bir kez" yapıldı (bölüm yeniden başlayınca yenilenir).
 - **SDK ne zaman başlıyor:** Reklam SDK'sı, onay formu ve takip izni açılışta değil, oyuncu 6. bölüme ulaştığında ve yalnızca ana ekranda başlar. İnceleme notuna yazılmalı.
 - **Önce tahta, sonra stok:** Booster düğmesinde sıra değişti. Kullanılamayacak bir booster için (ör. vakumlanacak eşya yokken) artık satın alma teklif edilmiyor.
+- **Reklam sırasında otomatik duraklatma yok:** iOS tam ekran reklamı "sayfa gizlendi" olarak bildiriyor; `autoPause` kendi ödüllü reklamımız açıkken (`txOpen` `ad:` ile başlarken) çalışmaz. Saat ve ses zaten `watchAd`'de tutuluyor. Simülatörde gerçek SDK ile bulundu.
 - **Build artık iki koruma daha içeriyor:** reklam birimi kimliğinin biçimi (`/` içermeli) ve test mağazasının gerçek reklam birimleriyle aynı build'e girememesi.
 
 ### Sonraki adımlara notlar
@@ -272,7 +276,9 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
 - [x] `Info.plist`: `GADApplicationIdentifier` (xcconfig'ten), `NSUserTrackingUsageDescription`, `SKAdNetworkItems` (50 kimlik).
 - [x] Geçiş reklamı: 3–4 bölümde bir, yalnızca sonuç ekranından sonra, başka bir tam ekran reklamdan en az 2 dakika sonra.
 - [x] `docs/monetization-todo.md`
-- [ ] **Xcode'da derleme ve cihazda deneme** (`docs/monetization-todo.md` Bölüm 4)
+- [x] **Xcode'da derleme ve simülatörde gerçek SDK ile deneme** (13 Kasım; `docs/monetization-todo.md` Bölüm 4)
+- [x] Simülatörde bulunan hata düzeltildi: reklam açılınca oyun kendini duraklatıyordu
+- [ ] **Gerçek cihazda deneme** (aynı bölümdeki "Cihazda kalanlar")
 - [ ] **Gerçek kimlikler ve AdMob konsolu** (kullanıcı; Bölüm 2 ve 3)
 
 **Kabul:** Cihazda test reklamı açılıyor; erken kapatınca ödül gelmiyor; ilk beş bölümde reklam, onay ve izin penceresi yok; uçak modunda oyun açılıyor.
