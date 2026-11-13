@@ -5648,7 +5648,9 @@ window.Native.ready(function () {
     if (e.key !== 'Escape' || G.screen !== 'play') return;
     if (!pauseOv.hidden) closePause(); else if (el.helpOv.hidden && el.buyOv.hidden && el.failOv.hidden) openPause();
   });
-  const autoPause = () => { if (G.screen === 'play' && !G.won && G.t0) openPause(); };
+  /* a rewarded ad covers the page, and iOS reports that as the page being hidden. It is not the player leaving:
+     watchAd already holds the clock and the sound, and a pause card would sit on top of the reward when the ad closes */
+  const autoPause = () => { if (G.screen === 'play' && !G.won && G.t0 && !(txOpen && txOpen.startsWith('ad:'))) openPause(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
   Native.onAppState(active => { if (active) sfx.resume(); else { autoPause(); sfx.suspend(); } });
   if ($('#hudCoinBtn')) $('#hudCoinBtn').addEventListener('click', () => { sfx.unlock(); toast(`Jetonun: ${save.coins} · Bölüm bitirerek jeton kazanabilirsin.`); });

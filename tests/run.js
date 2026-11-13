@@ -787,6 +787,7 @@ async function runEngine(engine) {
   await p.tap('#buyNo'); await sleep(150);
   await p.evaluate(() => { __pj.enterPlay(6); });
   await playReady(p); await sleep(300);
+  await fewMoves(p);                       // the clock is running from here on, as in a real game
   await outOf(p, 'vac');
   await p.tap('#bVac'); await sleep(250);
   s = Object.assign(await shown(p, ['#buyOv', '#buyAd']), { ad: await p.textContent('#buyAd'), text: await p.textContent('#buyText'), ok: await p.isDisabled('#buyOk') });
@@ -800,7 +801,18 @@ async function runEngine(engine) {
   await p.evaluate(() => { const b = document.getElementById('buyAd'); b.click(); b.click(); b.click(); });
   await sleep(150);
   check('düğmeye art arda basınca tek reklam açılıyor', (await rewardedShows(p)) === before + 1, await rewardedShows(p));
+  /* what iOS does while a full-screen ad covers the web view (seen on the simulator with the real SDK): the page reports hidden */
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    window.__native.fire('appStateChange', { isActive: false }); window.__native.fire('appStateChange', { isActive: true });
+  });
+  await sleep(150);
+  check('reklam sayfayı kapatınca oyun kendini duraklatmıyor', (await shown(p, ['#pauseOv']))['#pauseOv'] === false);
   await p.evaluate(() => window.__native.ads.close('earn')); await sleep(300);
+  s = Object.assign(await shown(p, ['#pauseOv', '#buyOv']), await p.evaluate(() => ({ frozen: __pj.G.pauseAt != null, note: document.getElementById('guideText').textContent })));
+  check('reklam kapanınca ödül bildirimi görünüyor, saat yürüyor, duraklatma kartı yok', s['#pauseOv'] === false && s['#buyOv'] === false && s.frozen === false && /kazandın/.test(s.note), s);
   s = Object.assign(await shown(p, ['#buyOv']), await p.evaluate(() => ({ vac: __pj.save().extras.vac, badge: document.getElementById('nVac').textContent, coins: __pj.save().coins,
     stored: JSON.parse(window.__native.prefs.get('pj-save-v1')).extras.vac, day: JSON.parse(localStorage.getItem('pj-ads')).rewarded })));
   check('reklam sonuna kadar izlenince tam +1 Vakum, jeton harcanmadı', s.vac === 1 && s.stored === 1 && s.badge === '1' && s.coins === 0 && s['#buyOv'] === false && s.day === 1, s);
