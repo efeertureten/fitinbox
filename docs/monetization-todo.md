@@ -123,6 +123,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project ios
 - [x] Reklam kapandıktan sonra yenisi kendiliğinden yükleniyor
 - [x] Uygulama kapatılıp açılınca ilerleme, jeton, yedekler ve reklam sayacı korunuyor
 - [x] "Önce tahta, sonra stok": vakumlanacak büyük eşya kalmayınca Vakum teklif açmıyor; bir şey oynatmayan Silkele hak harcamıyor
+- [x] **Temiz kurulumda** (13 Kasım) sıra yine doğru: açıklama ekranı → takip izni penceresi (bizim Türkçe metnimizle) → SDK → iki reklamın yüklenmesi. İzni UMP sorduğu için oyun ikinci kez sormuyor
+- [x] **Geçiş reklamı** (13 Kasım): 6. bölüm dokunuşlarla oynanıp kazanıldı. Reklam bölüm boyunca ve kazanma anında açılmadı; sonuç ekranı geçilince açıldı, sayaç sıfırlandı (`since: 0`, `inters: 1`), kapanınca oyun ana ekrana döndü ve yeni geçiş reklamı kendiliğinden yüklendi
 
 **Simülatörde bulunup düzeltilen:** Reklam açılınca oyun kendini duraklatıyordu ("Oyun Duraklatıldı" kartı ödül bildiriminin üstünü kapatıyordu), çünkü iOS tam ekran reklamı "sayfa gizlendi" diye bildiriyor. Artık kendi ödüllü reklamımız açıkken otomatik duraklatma yok; düzeltme simülatörde ve testte doğrulandı.
 
@@ -131,8 +133,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project ios
 ### Cihazda kalanlar
 
 - [ ] **Erken kapatılabilen bir reklamda ödül gelmiyor, kart nedenini yazıyor.** Kendi telefonunu `testDevices`'a ekleyip gerçek birimlerle dene; gerçek reklamların çoğu birkaç saniye sonra kapatılabilir
-- [ ] Out of Space'te reklamla geri alma çalışıyor, aynı bölümde ikinci kez çıkmıyor (simülatörde Out of Space'e kadar oynanmadı; ödül yolu booster kartıyla aynı kod)
-- [ ] Geçiş reklamı yalnızca sonuç ekranından sonra, 3–4 bölümde bir çıkıyor (simülatörde yüklendi ama gösterilmedi: üç bölüm bitirmek gerekiyor)
+- [ ] Out of Space'te reklamla geri alma çalışıyor, aynı bölümde ikinci kez çıkmıyor (simülatörde denenmedi: önce bölümün beş Geri Al hakkını bitirmek gerekiyor. Reklam ve ödül yolu booster kartıyla aynı `watchAd` / `showRewarded` kodu; o yol gerçek SDK ile doğrulandı, geri alma `npm test`'te deneniyor)
+- [ ] Geçiş reklamının aralığı 3–4 bölümde bir (simülatörde bir kez gösterildi; aralık `npm test`'te deneniyor)
 - [ ] Reklam sırasında oyunun sesi kesiliyor, dönüşte geri geliyor (simülatörde ses doğrulanamaz)
 - [ ] Reklama tıklayıp App Store'a gidince ve geri dönünce oyun bozulmuyor
 - [ ] Uçak modunda oyun açılıyor ve oynanıyor, reklam düğmeleri hiç görünmüyor

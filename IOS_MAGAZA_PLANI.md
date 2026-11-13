@@ -82,7 +82,8 @@ npm test
 
 **Reklam ve satın alma (Adım 3b ve 3d kabulü):**
 - [x] Simülatörde gerçek SDK ile: derleme, açıklama ekranı ve takip izni, test reklamlarının yüklenmesi, tam izlemede tam +1 booster, günlük sayaç (`docs/monetization-todo.md` Bölüm 4)
-- [ ] Cihazda kalanlar: erken kapatınca ödül gelmemesi (Google'ın demo reklamı erken kapatılamıyor), Out of Space'te reklamla geri alma, geçiş reklamı, ses
+- [x] Simülatörde geçiş reklamı (13 Kasım): yalnızca sonuç ekranından sonra açılıyor, kapanınca ana ekran
+- [ ] Cihazda kalanlar: erken kapatınca ödül gelmemesi (Google'ın demo reklamı erken kapatılamıyor), Out of Space'te reklamla geri alma, ses
 - [ ] Markette jeton paketleri ve Reklamsız oyna görünüyor; test kartı "gerçek ödeme alınmaz" diyor
 
 ### Yapılanlar
