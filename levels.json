@@ -1636,18 +1636,19 @@
     "left:2+3"
    ],
    "items": {
-    "console": 4,
+    "console": 2,
+    "passport": 9,
     "towel": 2,
-    "passport": 10,
+    "kit": 2,
     "perfume": 2
    },
-   "queue": 16,
+   "queue": 15,
    "preplaced": 2,
    "dividers": 1,
-   "locked": 2,
-   "solutionSteps": 81,
+   "locked": 3,
+   "solutionSteps": 44,
    "variant": 0,
-   "attempt": 29,
+   "attempt": 53,
    "seed": 5555
   },
   {
@@ -1916,21 +1917,21 @@
     "left:0+3"
    ],
    "items": {
-    "jewelry": 1,
+    "passport": 8,
     "towel": 2,
-    "lid": 1,
-    "passport": 5,
-    "organizer": 1,
     "perfume": 2,
-    "console": 4
+    "jewelry": 1,
+    "organizer": 1,
+    "lid": 1,
+    "console": 2
    },
-   "queue": 13,
+   "queue": 14,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 2,
-   "solutionSteps": 26,
+   "locked": 3,
+   "solutionSteps": 27,
    "variant": 0,
-   "attempt": 3,
+   "attempt": 4,
    "seed": 6464
   },
   {
@@ -2209,28 +2210,28 @@
    "gaps": 9,
    "zeroGap": false,
    "gates": [
-    "top:1+2",
+    "top:3+2",
     "right:1+3",
-    "bottom:1+2",
-    "left:0+3"
+    "bottom:1+3",
+    "left:4+3"
    ],
    "items": {
+    "organizer": 1,
     "passport": 8,
-    "jewelry": 1,
-    "towel": 2,
-    "lid": 1,
-    "console": 2,
     "perfume": 2,
-    "organizer": 1
+    "console": 2,
+    "towel": 2,
+    "jewelry": 1,
+    "lid": 1
    },
    "queue": 14,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 1,
-   "solutionSteps": 24,
-   "variant": 0,
-   "attempt": 1,
-   "seed": 7373
+   "locked": 2,
+   "solutionSteps": 25,
+   "variant": 2,
+   "attempt": 2,
+   "seed": 23211
   },
   {
    "n": 74,
@@ -2474,28 +2475,28 @@
    "gaps": 12,
    "zeroGap": false,
    "gates": [
-    "top:4+3",
-    "right:2+3",
-    "bottom:0+3",
-    "left:0+4"
+    "top:3+3",
+    "right:0+3",
+    "bottom:3+3",
+    "left:2+4"
    ],
    "items": {
-    "organizer": 1,
-    "lid": 1,
     "passport": 7,
-    "perfume": 3,
-    "console": 2,
+    "jewelry": 1,
     "towel": 1,
-    "jewelry": 1
+    "perfume": 3,
+    "lid": 1,
+    "organizer": 1,
+    "console": 2
    },
    "queue": 13,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 2,
-   "solutionSteps": 20,
-   "variant": 0,
-   "attempt": 0,
-   "seed": 8181
+   "locked": 0,
+   "solutionSteps": 26,
+   "variant": 1,
+   "attempt": 1,
+   "seed": 16100
   },
   {
    "n": 82,
@@ -2613,21 +2614,21 @@
     "left:0+3"
    ],
    "items": {
-    "towel": 3,
     "console": 2,
     "organizer": 2,
+    "towel": 3,
     "perfume": 2,
-    "lid": 2,
     "passport": 5,
-    "jewelry": 2
+    "jewelry": 2,
+    "lid": 2
    },
    "queue": 15,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 1,
-   "solutionSteps": 59,
+   "locked": 0,
+   "solutionSteps": 32,
    "variant": 0,
-   "attempt": 0,
+   "attempt": 14,
    "seed": 8585
   },
   {
@@ -2741,28 +2742,28 @@
    "gaps": 10,
    "zeroGap": false,
    "gates": [
-    "top:2+3",
-    "right:4+3",
-    "bottom:5+2",
-    "left:6+2"
+    "top:1+3",
+    "right:3+2",
+    "bottom:3+3",
+    "left:4+2"
    ],
    "items": {
-    "console": 4,
     "towel": 2,
-    "perfume": 2,
-    "passport": 6,
+    "organizer": 1,
+    "passport": 9,
     "jewelry": 2,
+    "perfume": 2,
     "lid": 2,
-    "organizer": 1
+    "console": 2
    },
-   "queue": 16,
+   "queue": 17,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 3,
-   "solutionSteps": 192,
-   "variant": 0,
-   "attempt": 1,
-   "seed": 8989
+   "locked": 1,
+   "solutionSteps": 47,
+   "variant": 1,
+   "attempt": 2,
+   "seed": 16908
   },
   {
    "n": 90,
@@ -2945,21 +2946,21 @@
     "left:2+3"
    ],
    "items": {
-    "console": 3,
-    "organizer": 3,
-    "passport": 4,
-    "towel": 3,
     "perfume": 2,
+    "towel": 3,
+    "organizer": 2,
+    "passport": 7,
     "jewelry": 2,
-    "lid": 2
+    "lid": 2,
+    "console": 3
    },
-   "queue": 16,
+   "queue": 18,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 2,
-   "solutionSteps": 50,
+   "locked": 3,
+   "solutionSteps": 37,
    "variant": 0,
-   "attempt": 8,
+   "attempt": 19,
    "seed": 9595
   },
   {
@@ -2978,22 +2979,21 @@
     "left:0+3"
    ],
    "items": {
-    "passport": 6,
-    "lid": 1,
-    "organizer": 2,
-    "towel": 1,
+    "console": 5,
+    "passport": 5,
     "perfume": 3,
-    "console": 1,
-    "kit": 1,
-    "jewelry": 1
+    "jewelry": 1,
+    "towel": 1,
+    "lid": 1,
+    "organizer": 1
    },
-   "queue": 13,
+   "queue": 14,
    "preplaced": 3,
    "dividers": 2,
    "locked": 2,
-   "solutionSteps": 18,
+   "solutionSteps": 21,
    "variant": 0,
-   "attempt": 0,
+   "attempt": 1,
    "seed": 9696
   },
   {
@@ -3047,20 +3047,21 @@
    ],
    "items": {
     "jewelry": 2,
-    "lid": 2,
-    "passport": 9,
     "towel": 2,
+    "passport": 5,
+    "kit": 2,
     "organizer": 1,
-    "console": 2,
-    "perfume": 2
+    "lid": 2,
+    "perfume": 2,
+    "console": 2
    },
-   "queue": 17,
+   "queue": 15,
    "preplaced": 3,
    "dividers": 2,
-   "locked": 0,
-   "solutionSteps": 52,
+   "locked": 1,
+   "solutionSteps": 29,
    "variant": 0,
-   "attempt": 0,
+   "attempt": 1,
    "seed": 9898
   },
   {
@@ -3079,21 +3080,21 @@
     "left:2+3"
    ],
    "items": {
-    "towel": 2,
-    "passport": 9,
-    "perfume": 2,
-    "console": 2,
     "jewelry": 2,
+    "console": 2,
+    "organizer": 2,
+    "perfume": 2,
+    "towel": 2,
     "lid": 2,
-    "organizer": 1
+    "passport": 6
    },
-   "queue": 17,
+   "queue": 15,
    "preplaced": 3,
    "dividers": 2,
    "locked": 1,
-   "solutionSteps": 67,
+   "solutionSteps": 29,
    "variant": 0,
-   "attempt": 2,
+   "attempt": 10,
    "seed": 9999
   },
   {

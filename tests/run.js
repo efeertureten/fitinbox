@@ -17,7 +17,7 @@ const WWW = path.join(ROOT, 'www');
 const CAP = path.join(ROOT, 'node_modules', '@capacitor');
 const CAP_CORE = path.join(CAP, 'ios', 'Capacitor', 'Capacitor');
 const OUTPUT = path.join(__dirname, 'output');
-const LEVELS_BAKED_SHA256 = '4a487a8f24bf40437ded6e9f05ad8b3493918da9828457458d60ae1c159483c9';   // rule: never re-bake levels 73, 74, 79, 89
+const LEVELS_BAKED_SHA256 = 'dcc4824c2ab1def0586ea60c2281dad6f30174001271676f6986c80e2112cc91';   // the approved bake (13 Nov 2026: 55, 64, 73, 81, 85, 89, 95, 96, 98, 99 rebaked); change only with a rebake the user approved
 const CDN_PROBE = 'https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const PHONES = { se: { width: 375, height: 667 }, i15: { width: 393, height: 852 }, max: { width: 440, height: 956 } };
@@ -599,7 +599,7 @@ async function runEngine(engine) {
   await sleep(150);
   s = await watchAd(p, 'earn', 'test_earn');
   check('sonuna kadar izlenen reklam ödül veriyor', s.res.rewarded === true && s.res.reason === undefined, s);
-  await sleep(80);
+  await p.waitForFunction(() => window.__native.prefs.has('pj-ads'), null, { timeout: 5000 }).catch(() => {});   // Preferences answers late on a busy machine
   s = await adsStored(p);
   check('günlük sayaç 1, iki depoda aynı', !!s.ls && !!s.pref && s.ls.rewarded === 1 && s.pref.rewarded === 1 && s.ls.day === TODAY && s.pref.day === TODAY, s);
   await sleep(150);
@@ -1000,7 +1000,7 @@ async function runEngine(engine) {
   await p.evaluate(() => { const tap = k => document.querySelector(`#shopList [data-buy=${k}]`).click(); tap('undo'); tap('vac'); });
   a = await p.evaluate(() => ({ coins: __pj.save().coins, extras: Object.assign({}, __pj.save().extras), shop: document.getElementById('shopCoins').textContent.trim() }));
   check('aradan sonra yeniden alınabiliyor, farklı ürün hemen alınabiliyor', a.coins === 470 - 30 - 60 && a.extras.undo === 3 && a.extras.vac === 2 && a.shop === '380', a);
-  await sleep(80);
+  await p.waitForFunction(() => JSON.parse(window.__native.prefs.get('pj-save-v1') || '{"extras":{}}').extras.vac === 2, null, { timeout: 5000 }).catch(() => {});
   s = await storedExtras(p);
   check('alımlar kaydedildi', s.undo === 3 && s.vac === 2, s);
   await p.tap('.tab[data-tab=home]'); await sleep(250);

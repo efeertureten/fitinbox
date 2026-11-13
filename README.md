@@ -162,8 +162,10 @@ node tools/build.js
 `src/levels.js` dosyasında bir değeri değiştirdikten sonra:
 
 ```
-node tools/bake.js        # ya da tek aralık: node tools/bake.js 40 60
+node tools/bake.js 81 81  # yalnızca değiştirmek istediğin bölüm, birer birer
 node tools/build.js
 ```
+
+Tüm kitabı ya da bir aralığı yeniden üretmek, dokunmak istemediğin bölümleri de değiştirebilir. Bake iki kabul kuralı uygular: referans çözüm kuyruğun 3 katından uzun olmaz, ferah ve standart bölümlerde ilk şeffaf kapak kuyruğun ilk %40'ında gelmez. Onaylı bake `tests/run.js`'te özetiyle sabitlenir; bölümleri bilerek yeniden ürettiysen oradaki `LEVELS_BAKED_SHA256`'yı güncelle.
 
 Önceden üretim sayesinde her bölüm oyunda 10 ms'nin altında açılır.

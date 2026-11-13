@@ -1,6 +1,35 @@
 # Fit in Box: Zorluk Eğrisi Raporu
 
-12 Kasım 2026. Bu bir inceleme raporudur. **`src/engine.js`, `src/levels.js`, `src/levels.baked.js` ve `tools/bake.js` değişmedi; bake çalıştırılmadı.** Bölüm 6'daki öneriler senin onayını bekliyor.
+12 Kasım 2026. Bu bir inceleme raporudur.
+
+> **Durum (13 Kasım 2026): Öneri A ve C onaylandı ve uygulandı.** B, D ve E bekliyor. Aşağıdaki bölümler raporun ilk halidir; uygulamanın sonucu hemen burada.
+
+## Uygulama sonucu (13 Kasım 2026)
+
+- **Öneri A:** `tools/bake.js`'e iki kabul kuralı eklendi (referans çözüm kuyruğun 3 katını geçmesin; ferah ve standart bölümlerde ilk kapak kuyruğun ilk %40'ında olmasın). Kuralı bozan bölüm yalnızca kendi varyantı içinde aramayı sürdürüyor, kuralı geçen her bölüm eski bake'ini koruyor.
+- Bake **bölüm bölüm** çalıştırıldı (`node tools/bake.js 81 81` gibi). Her çalıştırmadan sonra `src/levels.baked.js`'te ve `levels.json`'da yalnızca hedef bölümün değiştiği denetlendi. Başka hiçbir bölüm değişmedi; artık kuralı bozan bölüm yok.
+- **Öneri C:** "Yeni: Sabit bölme" yazısı 26'dan, ilk bölmenin gerçekten çıktığı 28'e taşındı. Bölümler değişmedi.
+- `tests/run.js`'teki bake özeti (`LEVELS_BAKED_SHA256`) yeni bake'e sabitlendi.
+
+Dikkatli oyuncunun kazanma oranı ve ortalama ilerleme, önce → sonra (`node tools/simulate.js`):
+
+| Bölüm | Neden | Önce | Sonra |
+| --- | --- | --- | --- |
+| 55 ZOR | 81 adım (hedef 91) | %6 · ilerleme %78 | **44 adım (hedef 50)** · %12 · %85 |
+| 64 Standart | kapak 4/13 | %4 · %28 | kapak 9/14 · %10 · **%64** |
+| 73 Standart | kapak 4/14 | %2 · %29 | kapak 11/14 · **%30 · %82** |
+| 81 Ferah | kapak 2/13 | %10 · %17 | kapak 8/13 · %14 · **%82** |
+| 85 ZOR | 59 adım | %0 · %23 | **32 adım** · %0 · %60 |
+| 89 Standart | 192 adım (hedef 213) | %1 · %56 | **47 adım (hedef 53)** · %12 · %82 |
+| 95 ZOR | 50 adım | %0 · %53 | 37 adım · %0 · %48 |
+| 96 Ferah | kapak 3/13 | %3 · %21 | kapak 13/14 · **%72 · %94** |
+| 98 Standart | kapak 2/17 | %0 · %6 | kapak 7/15 · %3 · **%45** |
+| 99 Standart | 67 adım | %2 · %66 | **29 adım** · **%49 · %84** |
+
+Notlar:
+- 73, 81 ve 89 için seçilen bölüm, Bölüm 5'teki deneme adayından farklı: bake, organizer içermeyen bir denemede (kural `organizer missing`) eskisi gibi sonraki varyanta geçiyor; deneme araması ise aynı varyantta sürüyordu.
+- **81 hâlâ zor bir "ferah" bölüm:** kilit açıldı (ilerleme %17 → %82) ama dikkatli oyuncu yine yalnızca %14 kazanıyor. Öneri B'nin kapsamında; B uygulanırsa 81 de listeye girmeli.
+- 95 ve 85 ZOR bölümler; saf oyuncunun kazanamaması beklenen durum, değişen yalnızca referans çözüm ve hamle hedefi.
 
 ## Yöntem ve sınırı
 
@@ -123,7 +152,7 @@ README'deki 100 bölümlük tablo, testere dişi eğrisinden önceki tasarımı 
 
 Doğru çıkan tanıtımlar: 1 (kapı), 2 (kaydırma), 4 (konsol), 13 (dar kapı), 21 (oklu pasaport), 31 (oklu konsol), 36 (havlu), 61 (takı kutusu), 64 (organizer). El ipuçları (1, 2, 4, 21, 36, 61) bunlarla uyumlu.
 
-**26'daki yazı gerçek bir hata:** oyuncuya olmayan bir eşya tanıtılıyor.
+**26'daki yazı gerçek bir hata:** oyuncuya olmayan bir eşya tanıtılıyor. *(13 Kasım'da düzeltildi: yazı 28'de.)*
 
 ### 3.8 Sonsuz mod (101+)
 - **Zorluk artışı yok.** `endlessLevel(n)` her bölümde aynı sabitleri kullanıyor: 2 havlu, 2 takı kutusu, 2 bölme, içeride 3 eşya, haklar 4/1/2. Yalnızca kutu boyutu dört değer arasında dönüyor ve etiket `n % 10`'a göre değişiyor.
@@ -180,7 +209,7 @@ Adaylar yalnızca bu raporda duruyor; depoya yazılmadı.
 
 Hepsi `tools/bake.js`'teki kabul kurallarına ekleme ve belirli bölümlerin yeniden üretilmesi. **`src/engine.js`'e ve `designLevel` sabitlerine dokunmuyor.** Onay verirsen değişecek dosyalar: `tools/bake.js`, `src/levels.baked.js`, `tests/run.js` içindeki özet (`LEVELS_BAKED_SHA256`).
 
-**Öneri A (en dar, en güvenli): 10 bölüm**
+**Öneri A (en dar, en güvenli): 10 bölüm** · *13 Kasım'da uygulandı*
 - Kural 1 ve 2'yi bake'e ekle.
 - Yeniden üretilecek bölümler: **55, 64, 73, 81, 85, 89, 95, 96, 98, 99.**
 - Planın "bake çalışırsa 73, 74, 79 ve 89 değişir" uyarısındaki 73 ve 89 bu listede; onlar bilerek değişecek. 74 ve 79'a dokunulmaz, çünkü bake aralık olarak değil **tek tek bölüm numarasıyla** çalıştırılacak (`node tools/bake.js 81 81` gibi) ve her çalıştırmadan sonra yalnızca hedef bölümün değiştiği doğrulanacak.
@@ -190,7 +219,7 @@ Hepsi `tools/bake.js`'teki kabul kurallarına ekleme ve belirli bölümlerin yen
 - Yeniden üretilecek bölümler: **61, 62, 72, 77, 82, 86, 87.**
 - 61 ve 62 yeni mekaniğin öğretildiği bölümler olduğu için bu, 3.1'deki uçurumu da yumuşatır.
 
-**Öneri C (ayrı karar): 26. bölümün yazısı**
+**Öneri C (ayrı karar): 26. bölümün yazısı** · *13 Kasım'da uygulandı (yazı 28'e taşındı)*
 - Ya `INTROS`'ta yazıyı 26'dan 28'e taşı (bölümler değişmez, bake gerekmez), ya da 26'ya bir bölme koy (26 yeniden üretilir). İlki daha güvenli. `INTROS` `src/levels.js`'te olduğu için yine onayın gerekli.
 
 **Öneri D (sonra): 80 ve standart aykırılar**

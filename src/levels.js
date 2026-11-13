@@ -19,7 +19,7 @@
     20: 'Tek kare bile boş kalmamalı. Önce köşeleri doldur.',
     21: 'Yeni: ↔ ↕ oklu eşyalar yalnızca ok yönünde kayar.',
     25: 'Oklu eşyaları doğru eksendeki kapıdan gönder.',
-    26: 'Yeni: Sabit bölme yerinden oynamaz.',
+    28: 'Yeni: Sabit bölme yerinden oynamaz.',
     30: 'Sıfır boşluk! Büyük eşyalara yer bırak.',
     35: 'Aynı kenardaki kapıları dikkatli kullan.',
     36: 'Yeni: Plaj havlusu. Duvara itmeye devam et: 1×3 → 1×2.',

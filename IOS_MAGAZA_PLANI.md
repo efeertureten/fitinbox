@@ -155,7 +155,7 @@ npm test
 - **Zaten uyumlu olanlar:** `viewport-fit=cover`, `env(safe-area-inset-*)`, pixel ratio ≤ 2, ilk dokunuşta WebAudio açılışı (`sfx.unlock`), `visibilitychange` ile otomatik duraklatma.
 
 ### Kesin kurallar
-1. **Bulmaca motoruna, bölüm üretecine ve `src/levels.baked.js`'e dokunma.** `tools/bake.js` çalıştırma; çalıştırırsan 73, 74, 79 ve 89. bölümler değişir. Bölüm eğrisi değişikliği ancak `docs/zorluk-egrisi-raporu.md`'deki bir öneri kullanıcı tarafından onaylanınca ve onaylanan bölümler için yapılır. `tools/simulate.js` salt okunurdur, serbestçe çalıştırılabilir.
+1. **Bulmaca motoruna, bölüm üretecine ve `src/levels.baked.js`'e dokunma.** `tools/bake.js`'i kullanıcı onayı olmadan çalıştırma. Onaylı bir yeniden üretimde bile aralık verme: bölümleri tek tek üret (`node tools/bake.js 81 81`) ve her seferinde yalnızca hedef bölümün değiştiğini denetle; tüm kitabı yeniden üretmek onaylanmamış bölümleri de değiştirir. Onaylı bake `tests/run.js`'teki `LEVELS_BAKED_SHA256` ile sabitlenir. `tools/simulate.js` salt okunurdur, serbestçe çalıştırılabilir.
 2. Web sürümü çalışmaya devam etmeli. Native koda `window.Capacitor?.isNativePlatform()` kontrolüyle geçilmeli, web'de güvenli fallback olmalı.
 3. Her değişiklikten sonra `node tools/build.js` çalıştır, oyunu tarayıcıda aç, konsolda hata olmadığını kontrol et.
 4. Her adım ayrı commit. Push etmeden önce bana sor.
@@ -314,8 +314,9 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
 
 - [x] Rapor: `docs/zorluk-egrisi-raporu.md`. `tools/simulate.js` ile ölçüldü; oyuncu verisi kullanılmadı.
 - [ ] Playtest verisiyle karşılaştırma (kullanıcı; raporun Bölüm 7'si).
-- [ ] **KARAR:** Öneri A (10 bölüm: 55, 64, 73, 81, 85, 89, 95, 96, 98, 99), B (7 bölüm: 61, 62, 72, 77, 82, 86, 87), C (26. bölümün giriş yazısı).
-- [ ] Onaydan sonra: `tools/bake.js`'e kabul kuralları, onaylanan bölümlerin **tek tek** yeniden üretimi (`node tools/bake.js 81 81` gibi), `tests/run.js`'teki `LEVELS_BAKED_SHA256`'nın güncellenmesi. Her çalıştırmadan sonra yalnızca hedef bölümün değiştiği doğrulanır.
+- [x] **Öneri A** (13 Kasım, onaylı): `tools/bake.js`'e iki kabul kuralı; 55, 64, 73, 81, 85, 89, 95, 96, 98, 99 tek tek yeniden üretildi, başka bölüm değişmedi; `LEVELS_BAKED_SHA256` güncellendi. Önce/sonra tablosu raporun başında.
+- [x] **Öneri C** (13 Kasım): "Yeni: Sabit bölme" yazısı 26'dan 28'e.
+- [ ] **KARAR:** Öneri B (7 nefes bölümü: 61, 62, 72, 77, 82, 86, 87; 81 de eklenmeli), D ve E. Playtest verisi gelince.
 
 **Kabul:** Onaylanan bölümler dışında `src/levels.baked.js`'te değişiklik yok; `node tools/simulate.js` yeni bölümlerde beklenen aralığı gösteriyor.
 
