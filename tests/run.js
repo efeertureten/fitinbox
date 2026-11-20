@@ -60,13 +60,14 @@ const STUBS = [
   path.join(CAP, 'haptics', 'ios', 'Sources', 'HapticsPlugin', 'HapticsPlugin.swift'),
   path.join(CAP, 'preferences', 'ios', 'Sources', 'PreferencesPlugin', 'PreferencesPlugin.swift'),
   path.join(ROOT, 'node_modules', '@capacitor-community', 'admob', 'ios', 'Sources', 'AdMobPlugin', 'AdMobPlugin.swift'),
+  path.join(CAP, 'splash-screen', 'ios', 'Sources', 'SplashScreenPlugin', 'SplashScreenPlugin.swift'),
 ].map(pluginStub).join('\n');
 const BRIDGE = fs.readFileSync(path.join(CAP_CORE, 'assets', 'native-bridge.js'), 'utf8');
 
 /* the Swift layer: HapticsPlugin, PreferencesPlugin, AppPlugin and AdMobPlugin, rule for rule */
 function fakeSwift(seed, opts) {
   return `(() => {
-  const N = window.__native = { calls: [], prefs: new Map(${JSON.stringify(Object.entries(seed))}), listeners: [], jsErrors: [], consoleErrors: [], nonString: [], gameRanBeforeKeys: null };
+  const N = window.__native = { calls: [], prefs: new Map(${JSON.stringify(Object.entries(seed))}), listeners: [], splash: [], jsErrors: [], consoleErrors: [], nonString: [], gameRanBeforeKeys: null };
   const LATENCY = ${opts.latency == null ? 15 : opts.latency}, FAIL_KEYS = ${!!opts.failKeys};
   const reply = (m, data, ok, error) => window.Capacitor.fromNative({ callbackId: m.callbackId, pluginId: m.pluginId, methodName: m.methodName, success: ok !== false, data: data || {}, error, save: false });
   /* AdMobPlugin (AdRewardExecutor, AdInterstitialExecutor, ConsentExecutor): a rewarded show() answers only when the reward
@@ -125,6 +126,7 @@ function fakeSwift(seed, opts) {
         return reply(m);
       case 'Preferences.remove': N.prefs.delete(o.key); return reply(m);
       case 'App.addListener': case 'AdMob.addListener': N.listeners.push({ pluginId: m.pluginId, eventName: o.eventName, callbackId: m.callbackId }); return;
+      case 'SplashScreen.hide': N.splash.push({ t: performance.now(), started: !!window.__pj, fade: o.fadeOutDuration }); return reply(m);
       case 'Console.log': if (o.level === 'error') N.consoleErrors.push(o.message); return;
       case 'AdMob.requestConsentInfo':
         A.log.push('requestConsentInfo');
@@ -310,6 +312,11 @@ async function runEngine(engine) {
   check('isNativePlatform true, platform ios', s.isNative === true && s.plat === 'ios', s);
   check('oyun native olduğunu görüyor', s.our === true, s);
   check('Haptics, Preferences ve App enjekte', s.plugins, s);
+  await p.waitForFunction(() => window.__native.splash.length > 0, null, { timeout: 8000 }).catch(() => {});
+  await sleep(400);
+  const sp = await p.evaluate(() => ({ splash: window.__native.splash, has: !!Capacitor.Plugins.SplashScreen }));
+  check('ergo açılış ekranı bir kez, oyun hazır olunca ve en erken 1,2 sn sonra kapanıyor',
+    sp.has && sp.splash.length === 1 && sp.splash[0].started && sp.splash[0].t >= 1150 && sp.splash[0].fade === 250, sp);
   check('script ve font yolları yerel', s.scripts.every(x => x.startsWith('vendor/')) && s.styles.every(x => x.startsWith('vendor/')), s);
   await clean(p); await ctx.close();
 
@@ -333,6 +340,8 @@ async function runEngine(engine) {
   s = await p.evaluate(() => ({ coins: __pj.save().coins, ran: window.__native.gameRanBeforeKeys, app: getComputedStyle(document.getElementById('app')).visibility, home: !document.getElementById('home').hidden }));
   check('oyun kayıtla başladı (777 jeton)', s.coins === 777 && s.ran === false, s);
   check('başlayınca ana ekran görünür oldu', s.app === 'visible' && s.home, s);
+  s = await p.evaluate(() => window.__native.splash);
+  check('kayıt gelmeden açılış ekranı kapanmadı, sonra bir kez kapandı', s.length === 1 && s[0].started, s);
   await clean(p); await ctx.close();
 
   section('[3] Debug girişleri uygulamada kapalı');

@@ -8,7 +8,7 @@ window.Native = (function () {
   const cap = window.Capacitor;
   const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const plugin = name => (isNative && cap.Plugins && cap.Plugins[name]) || null;
-  const Prefs = plugin('Preferences'), Haptics = plugin('Haptics'), App = plugin('App');
+  const Prefs = plugin('Preferences'), Haptics = plugin('Haptics'), App = plugin('App'), Splash = plugin('SplashScreen');
   const quiet = fn => { try { const p = fn(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* plugin unavailable */ } };
 
   /* ---- storage: the game reads localStorage, but iOS may evict it under pressure, so Preferences keeps the real copy ---- */
@@ -55,5 +55,16 @@ window.Native = (function () {
   /* ---- lifecycle ---- */
   function onAppState(fn) { if (App) quiet(() => App.addListener('appStateChange', s => fn(s.isActive))); }
 
-  return { isNative, store, ready, haptic, hapticWin, onAppState };
+  /* ---- launch screen: the ergo splash stays up until the first screen is drawn.
+     capacitor.config.json hides it on its own after 3 s, so a page that never gets here cannot keep it up. ---- */
+  const SPLASH_MIN_MS = 1200;   // counted from page start: long enough to read the logo
+  let splashDone = false;
+  function hideSplash() {
+    if (!Splash || splashDone) return;
+    splashDone = true;
+    setTimeout(() => requestAnimationFrame(() => quiet(() => Splash.hide({ fadeOutDuration: 250 }))),
+      Math.max(0, SPLASH_MIN_MS - performance.now()));
+  }
+
+  return { isNative, store, ready, haptic, hapticWin, onAppState, hideSplash };
 })();

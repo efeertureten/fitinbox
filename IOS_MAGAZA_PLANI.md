@@ -115,7 +115,7 @@ npm test
 - **40 ms kısıtlama:** Tek tek yerlere değil, tüm hafif vuruşlara (≤ 10 ms) uygulanıyor.
 - **Web'de değişenler:** Ayarlarda Titreşim satırı var, Ses kapalıyken web'de de titreşim yok. `index.html` artık v11 ile aynı değil; bu beklenen bir durum.
 - **Yakınlaşma:** `user-scalable=no` yalnızca `--target app` çıktısında; web'in viewport'una dokunulmadı.
-- **Geçici açılış ekranı:** Şablonun splash'ı beyazdı ve beyaz flaş yapıyordu; üç PNG düz `#130B43` yapıldı.
+- **Açılış ekranı (20 Kasım 2026):** Kırmızı `#A82116` zeminde ergo logosu (senin verdiğin görselden, 2732×2732). `@capacitor/splash-screen` logoyu oyun çizilene kadar tutar: en az 1,2 sn, en çok 3 sn (sayfa hiç hazır olmazsa kendisi kapanır), sonra 250 ms'de solarak oyuna geçer. Daha önce şablonun beyaz splash'ı düz `#130B43` yapılmıştı.
 - **`.gitattributes`:** `eol=lf` zorunlu, yoksa Windows'ta CRLF bayt kontrollerini bozuyor.
 - **Planda olmayan ekler:** `tests/run.js` (iOS'un gerçek `native-bridge.js`'i ile çalışır, yalnızca Swift katmanını taklit eder; bilerek eklenen 9 hatanın hepsini yakaladı). `src/levels.baked.js` değişirse test kalır. Xcode ve cihaz denemesinin yerine geçmez.
 - **Adım 3, sahte reklam katmanı yazılmadı:** Plan önce 2–3 saniyelik sahte bir reklam, sonra ayrı bir adımda gerçek SDK istiyordu. İkisi tek turda yapıldı: `watchRewardedAd` yerine `Ads.showRewarded(placement)` var ve gerçek AdMob'u çağırıyor. Sahte katman yalnızca testte duruyor (eklentinin Swift kurallarını izleyen sahte native katman).
@@ -151,7 +151,7 @@ npm test
 - **Ekonomi (`src/game.js`, `ECONOMY` bölümü):** Jeton ve booster yalnızca burada değişir: `transact` (işlem kilidi), `canUse`, `stockOf`, `armBooster`, `useBooster`, `buyBoost`, `grantBoost`, `payChest`, `payLevel`, `grantPurchase`, `resetSave`. Eski `useBoost` yok. Yeni bir jeton ya da booster kaynağı eklenecekse buraya eklenir.
 - **Kayıt anahtarları (localStorage + Preferences):** `pj-save-v1` (ana kayıt), `pj-save-checksum` (özeti), `pj-ads` (günlük reklam sayacı ve geçiş reklamı aralığı), `pj-iap` (Reklamsız oyna ve teslim bekleyen satın almalar), `pj-iap-test-account` (yalnızca test mağazası), `pj-level`, `pj-muted`, `pj-haptics`, `pj-seen-help`, `pj-tut-*`; web playtest'i için `pj-tester`, `pj-analytics-seen`, `pj-analytics-off`. Tam tablo README'de.
 - **Dış bağımlılıklar:** CDN'den three.js r128 ve GSAP 3.12.5; Google Fonts'tan Bungee, Fredoka 500/600/700, DM Mono 500.
-- **Native bağımlılıklar:** `@capacitor/app`, `@capacitor/haptics`, `@capacitor/preferences` ve `@capacitor-community/admob` 8.3.0 (Google Mobile Ads iOS SDK 13.11.0 ve UMP'yi getirir; SPM). Satın alma eklentisi henüz yok (karar bekliyor).
+- **Native bağımlılıklar:** `@capacitor/app`, `@capacitor/haptics`, `@capacitor/preferences`, `@capacitor/splash-screen` 8.0.2 ve `@capacitor-community/admob` 8.3.0 (Google Mobile Ads iOS SDK 13.11.0 ve UMP'yi getirir; SPM). Satın alma eklentisi henüz yok (karar bekliyor).
 - **Yapılandırma dosyaları:** `src/analytics.config.json` (yalnızca web), `src/ads.config.json` ve `src/iap.config.json` (yalnızca uygulama). Git dışı olanlar: `src/ads.config.local.json`, `ios/AdMob.local.xcconfig`.
 - **Zaten uyumlu olanlar:** `viewport-fit=cover`, `env(safe-area-inset-*)`, pixel ratio ≤ 2, ilk dokunuşta WebAudio açılışı (`sfx.unlock`), `visibilitychange` ile otomatik duraklatma.
 
@@ -370,7 +370,7 @@ Depoda şu an v10 var. v11, v10'dan yalnızca ana ekran resmiyle ayrılıyor (ye
   - `splash.png` ve `splash-dark.png`: 2732×2732, arka plan `#130B43`
   - Görselleri ben vereceğim. Yoksa ana ekran sahnesinden geçici ikon taslağı üretip bana göster.
 - [ ] `npx capacitor-assets generate --ios --android`, ardından `npx cap sync`.
-- [ ] Splash'tan oyuna geçişte renk sıçraması olmasın: splash arka planı = `#app` arka planı.
+- [x] Splash'tan oyuna geçişte renk sıçraması olmasın: logo ekranı oyun çizildikten sonra solarak kapanıyor, arada boş zemin görünmüyor.
 
 **İmzalama ve simülatör (adım adım anlatılacak):**
 - [ ] Apple Developer Program üyeliği (yıllık ücretli) aktif mi? Simülatör için gerekmez; gerçek cihaz testi (ücretsiz hesapla 7 günlük) ve App Store için gerekir.

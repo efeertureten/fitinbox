@@ -2967,6 +2967,7 @@ window.Native.ready(function () {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { heroTagFor = 0; setHeroLevel(nextLevel()); fitView(); });
     requestAnimationFrame(tick);
     app.classList.add('ready');
+    Native.hideSplash();
   }
   const hot = !Native.isNative && window.claude && window.claude.hot;
   if (hot && hot.snapshot) { try { hot.snapshot(() => ({ idx: G.idx, screen: G.screen })); } catch (e) { /* ignore */ } }
