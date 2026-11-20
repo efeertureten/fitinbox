@@ -2191,17 +2191,27 @@ window.Native.ready(function () {
     if (hero.tagMat.map) hero.tagMat.map.dispose();
     hero.tagMat.map = heroTagTex(n); hero.tagMat.needsUpdate = true; heroTagFor = n;
   }
-  /* Scene art: 738×1024, the suitcase + four friends sit in x 160–640, y 90–690.
-     Scale so that group fits the free area between the top bar and the play button, centred there. */
-  const ART = { w: 738, h: 1024, x0: 160, x1: 640, y0: 90, y1: 690 };
+  /* Scene art (Canva, 1088×1456): the suitcase, the four friends and the island rim sit in x 75–1080, y 95–1150.
+     The group runs almost edge to edge, so covering a tall phone would cut the outer friends off: there the group
+     fits the width and a blurred copy of the art fills above and below (.fitw). */
+  const ART = { w: 1088, h: 1456, x0: 75, x1: 1080, y0: 95, y1: 1150 };
   function placeHomeArt(w, h, top, bot) {
     const img = $('#homeArt'); if (!img) return;
     const bg = $('#homeArtBg'); if (bg && !bg.style.backgroundImage) bg.style.backgroundImage = `url("${img.src}")`;
-    const art = img.parentNode, cxA = (ART.x0 + ART.x1) / 2, cyA = (ART.y0 + ART.y1) / 2;
-    const cover = w / h < 0.8;                      // telefon / dikey ekran: resim tüm ekranı kaplar
-    art.classList.toggle('cover', cover);
+    const art = img.parentNode, cxA = (ART.x0 + ART.x1) / 2, cyA = (ART.y0 + ART.y1) / 2, gw = ART.x1 - ART.x0;
+    const portrait = w / h < 0.8, sCover = Math.max(w / ART.w, h / ART.h);
+    const cover = portrait && gw * sCover <= w + 12;   // ekran 3:4'e yakın: resim her yeri kaplar, kimse kesilmez
+    const fitw = portrait && !cover;                   // uzun telefon: grup genişliğe sığar, üst ve alt bulanık kopya
+    art.classList.toggle('cover', cover); art.classList.toggle('fitw', fitw);
     let s, x, y;
-    if (cover) {
+    if (fitw) {
+      /* the island rim sits on the play button; the hat may rise beside the chest card, up to the pill bar */
+      const barB = Math.max(0, $('.home-bar').getBoundingClientRect().bottom - app.getBoundingClientRect().top);
+      const rimY = h - bot - 6, room = rimY - (barB + 8);
+      s = Math.max(w / ART.w, Math.min((w - 12) / gw, room / (ART.y1 - ART.y0)));   // never narrower than the screen
+      x = w / 2 - cxA * s; y = rimY - ART.y1 * s;
+      art.style.setProperty('--art-top', Math.round(y) + 'px'); art.style.setProperty('--art-bot', Math.round(y + ART.h * s) + 'px');
+    } else if (cover) {
       s = Math.max(w / ART.w, h / ART.h);
       const freeTop = top, freeH = Math.max(160, h - top - bot);
       x = Math.min(0, Math.max(w - ART.w * s, w / 2 - cxA * s));          // grubu ortala, kenar açığı bırakma

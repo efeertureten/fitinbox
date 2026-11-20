@@ -115,6 +115,7 @@ npm test
 - **40 ms kısıtlama:** Tek tek yerlere değil, tüm hafif vuruşlara (≤ 10 ms) uygulanıyor.
 - **Web'de değişenler:** Ayarlarda Titreşim satırı var, Ses kapalıyken web'de de titreşim yok. `index.html` artık v11 ile aynı değil; bu beklenen bir durum.
 - **Yakınlaşma:** `user-scalable=no` yalnızca `--target app` çıktısında; web'in viewport'una dokunulmadı.
+- **Ana ekran resmi (20 Kasım 2026):** v11'in bulutlu sahnesinin yerine senin Canva tasarımın geldi (yüzen ada, 1088×1456, WebP olarak `src/page.html`'e gömülü). Grup neredeyse kenardan kenara olduğu için uzun telefonlarda resim tüm ekranı kaplamıyor: grup genişliğe sığıyor, ada Oyna düğmesine oturuyor, üstte gece gökyüzü ve altta bulut rengi resmin kenarlarından uzuyor. iPad dikeyde resim ekranı kaplıyor, masaüstünde ortada duruyor.
 - **Açılış ekranı (20 Kasım 2026):** Kırmızı `#A82116` zeminde ergo logosu (senin verdiğin görselden, 2732×2732). `@capacitor/splash-screen` logoyu oyun çizilene kadar tutar: en az 1,2 sn, en çok 3 sn (sayfa hiç hazır olmazsa kendisi kapanır), sonra 250 ms'de solarak oyuna geçer. Daha önce şablonun beyaz splash'ı düz `#130B43` yapılmıştı.
 - **`.gitattributes`:** `eol=lf` zorunlu, yoksa Windows'ta CRLF bayt kontrollerini bozuyor.
 - **Planda olmayan ekler:** `tests/run.js` (iOS'un gerçek `native-bridge.js`'i ile çalışır, yalnızca Swift katmanını taklit eder; bilerek eklenen 9 hatanın hepsini yakaladı). `src/levels.baked.js` değişirse test kalır. Xcode ve cihaz denemesinin yerine geçmez.
