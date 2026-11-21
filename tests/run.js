@@ -444,36 +444,65 @@ async function runEngine(engine) {
   check('her bandın rozeti kalan eşya sayısını, önünde de sıradaki eşyayı gösteriyor', s.conv.every(c => c.badge === c.count && c.shown === c.front), s.conv);
   check('alttaki kuyruk şeridi ve kuyruk listesi kalktı', !s.dock, s);
   check('Boşluk sayacı bütün bantlardaki eşyaları sayıyor', s.gap.includes(String(s.budget)), s);
+  const mouseDrag = async (from, to, steps) => {
+    await p.mouse.move(from.x, from.y); await p.mouse.down();
+    for (let i = 1; i <= steps; i++) { await p.mouse.move(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps); await sleep(10); }
+  };
+  /* level 8 starts with a free corner no belt item can get to: a console and a passport wall it in */
+  const prevIdx = await p.evaluate(() => __pj.G.idx);
+  await p.evaluate(() => { __pj.enterPlay(7); }); await playReady(p); await sleep(600);
+  const bk = await p.evaluate(() => {
+    const G = __pj.G, E = __pj.E, g = E.occ(G.st);
+    for (const b of G.belts) {
+      const it = b.items[0]; if (!it || it.type === 'cap') continue;
+      const reach = __pj.reachSpots(it, b.side);
+      for (let y = 0; y + it.h <= G.st.H; y++) for (let x = 0; x + it.w <= G.st.W; x++)
+        if (E.rectFree(G.st, g, x, y, it.w, it.h) && !reach.some(q => Math.abs(q.x - x) + Math.abs(q.y - y) <= 1))
+          return { side: b.side, id: it.id, x, y, moves: G.moves, from: __pj.slotScreen(b.side), to: __pj.screenOf(x + it.w / 2, y + it.h / 2, 0.82) };
+    }
+    return null;
+  });
+  check('8. bölümde bir bandın eşyasının yolu kapalı olduğu için gidemeyeceği boş yer var', !!bk, bk);
+  if (bk) {
+    await mouseDrag(bk.from, bk.to, 20); await sleep(160);
+    s = await p.evaluate(() => ({ red: __pj.marks().filter(m => m.red).length, lane: __pj.marks().filter(m => m.lane).length }));
+    await p.mouse.up(); await sleep(700);
+    const after = await p.evaluate(a => ({ moves: __pj.G.moves, front: __pj.G.belts.find(x => x.side === a.side).items[0].id, toast: document.getElementById('guideText').textContent }), bk);
+    check('yolu kapalı boş yer kırmızı, kapıdan gidilebilen kareler parlıyor', s.red > 0 && s.lane > 0, s);
+    check('yolu kapalı yere bırakılan eşya bandına döndü, hamle sayılmadı', after.moves === bk.moves && after.front === bk.id && /yol yok/i.test(after.toast), after);
+  }
+  await p.evaluate(i => { __pj.enterPlay(i); }, prevIdx); await playReady(p); await sleep(400);
   const bd = await p.evaluate(() => {
     const G = __pj.G, E = __pj.E, g = E.occ(G.st);
     for (const b of G.belts) {
       const it = b.items[0]; if (!it || it.type === 'cap') continue;
       const reach = __pj.reachSpots(it, b.side); if (!reach.length) continue;
       const { x, y } = reach[reach.length - 1];
-      /* a free spot this item cannot get to from its belt (nothing reachable next to it), if the board has one */
-      let bad = null;
-      for (let yy = 0; !bad && yy + it.h <= G.st.H; yy++) for (let xx = 0; !bad && xx + it.w <= G.st.W; xx++)
-        if (E.rectFree(G.st, g, xx, yy, it.w, it.h) && !reach.some(p => Math.abs(p.x - xx) + Math.abs(p.y - yy) <= 1)) bad = { x: xx, y: yy };
       const lanesOk = reach.every(p => E.rectFree(G.st, g, p.x, p.y, it.w, it.h));
-      return { side: b.side, id: it.id, count: b.items.length, next: b.items[1] ? b.items[1].id : null, x, y, moves: G.moves, lanesOk, bad,
-        from: __pj.slotScreen(b.side), to: __pj.screenOf(x + it.w / 2, y + it.h / 2, 0.82), toBad: bad && __pj.screenOf(bad.x + it.w / 2, bad.y + it.h / 2, 0.82) };
+      return { side: b.side, id: it.id, count: b.items.length, next: b.items[1] ? b.items[1].id : null, x, y, moves: G.moves, lanesOk,
+        from: __pj.slotScreen(b.side), to: __pj.screenOf(x + it.w / 2, y + it.h / 2, 0.82) };
     }
     return null;
   });
   check('bir bandın önündeki eşyanın kapısından girebileceği yer var', !!bd && bd.lanesOk, bd);
-  const mouseDrag = async (from, to, steps) => {
-    await p.mouse.move(from.x, from.y); await p.mouse.down();
-    for (let i = 1; i <= steps; i++) { await p.mouse.move(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps); await sleep(10); }
-  };
-  if (bd && bd.bad) {
-    /* a free spot with something in the way: red, and the item goes back to its belt */
-    await mouseDrag(bd.from, bd.toBad, 20); await sleep(120);
-    s = await p.evaluate(() => ({ red: __pj.marks().filter(m => m.red).length, lane: __pj.marks().filter(m => m.lane).length }));
-    await p.mouse.up(); await sleep(700);
-    const after = await p.evaluate(a => ({ moves: __pj.G.moves, front: __pj.G.belts.find(x => x.side === a.side).items[0].id, toast: document.getElementById('guideText').textContent }), bd);
-    check('yolu kapalı boş yer kırmızı, kapıdan ulaşılabilen kareler parlıyor', s.red > 0 && s.lane > 0, s);
-    check('yolu kapalı yere bırakılan eşya bandına döndü, hamle sayılmadı', after.moves === bd.moves && after.front === bd.id && /yol yok/i.test(after.toast), after);
-  } else note('bu bölümde yolu kapalı boş yer yok, o adım atlandı');
+  s = await p.evaluate(() => {
+    const G = __pj.G, E = __pj.E, g = E.occ(G.st), bad = [];
+    let n = 0;
+    for (const b of G.belts) {
+      const it = b.items[0]; if (!it || it.type === 'cap') continue;
+      const doors = new Set();
+      for (const gate of G.st.gates.filter(x => x.side === b.side)) for (const o of E.entryOptions(G.st, it, gate, g)) doors.add(o.x + ',' + o.y);
+      for (const sp of __pj.reachSpots(it, b.side)) {
+        const path = __pj.reachPath(it, b.side, sp.x, sp.y); n++;
+        const okPath = path.length > 0 && doors.has(path[0].x + ',' + path[0].y) && path.every((q, i) => E.rectFree(G.st, g, q.x, q.y, it.w, it.h) &&
+          (i === 0 || Math.abs(q.x - path[i - 1].x) + Math.abs(q.y - path[i - 1].y) === 1) &&
+          (i === 0 || (q.x === path[i - 1].x ? E.canAxis(it, 'y') : E.canAxis(it, 'x'))));
+        if (!okPath) bad.push({ side: b.side, sp, path });
+      }
+    }
+    return { n, bad: bad.slice(0, 3) };
+  });
+  check('her ulaşılabilen yerin yolu kapıdan başlıyor, boş karelerden adım adım geçiyor', s.n > 0 && !s.bad.length, s);
   if (bd) {
     await mouseDrag(bd.from, bd.to, 20);
     s = await p.evaluate(() => ({ grabbing: document.getElementById('gl').classList.contains('grabbing') }));
@@ -501,7 +530,7 @@ async function runEngine(engine) {
   }
   s = await p.evaluate(() => { __pj.resetTuts(); const plan = __pj.planTut('drop'); return { plan: plan && { type: plan.type, side: plan.side }, help: document.getElementById('helpOv').textContent }; });
   check('1. bölümün el ipucu banttan sürüklemeyi gösteriyor', !!s.plan && s.plan.type === 'drop' && !!s.plan.side, s.plan);
-  check('Nasıl Oynanır bantları ve kapıdan düz girme kuralını anlatıyor', /bant/i.test(s.help) && /düz girer/i.test(s.help), s.help.slice(0, 200));
+  check('Nasıl Oynanır bantları ve kapıdan girip yolu açık yere gitme kuralını anlatıyor', /bant/i.test(s.help) && /kapıdan girer/i.test(s.help) && /atlayamaz/i.test(s.help), s.help.slice(0, 200));
   /* every level of the book: dealt onto belts, the reference solution always finds the item it needs at the front of
      the belt behind the gate it uses (the engine already proves that gate entry is a clear straight path) */
   s = await p.evaluate(() => {
