@@ -21,8 +21,8 @@ Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; 
 
 ### Kontroller
 
-- **Bantlar:** Bavulun dışında, bölümün kapısı olan her kenarda (üst, sağ, alt, sol) krem-altın kasalı bir bant var. Bandın üstündeki mavi rozet o bantta kaç eşya kaldığını gösterir; sadece öndeki eşya alınabilir. Boşalan bant soluklaşır.
-- **Sürükle ve bırak:** Bandın önündeki eşyayı tut ve bavulun üstüne sürükle. Dokunmatik ekranda eşya parmağın biraz üstünde durur. Sığdığı yerde eşya karelerin üstüne oturur ve kareler yeşil yanar; sığmadığı yerde kareler kırmızı yanar. Bırakınca eşya yerine oturur ve bant sıradakini öne getirir. Sığmayan yere ya da bavul dışına bırakılan eşya bandına geri döner.
+- **Bantlar:** Bavulun dışında, eşya getiren her kenarda (üst, sağ, alt, sol) krem-altın kasalı bir bant var. Bant duvardaki kapı açıklığının tam arkasında durur ve o açıklık kadar geniştir; açıklığın iki yanında altın direkler, içinden bavula uzanan kısa bir mor şerit var. Bandın üstündeki mavi rozet o bantta kaç eşya kaldığını gösterir; sadece öndeki eşya alınabilir. Boşalan bant soluklaşır.
+- **Sürükle ve bırak:** Bandın önündeki eşyayı tut ve bavulun üstüne sürükle. Dokunmatik ekranda eşya parmağın biraz üstünde durur. Eşya bandının önündeki kapıdan **düz girer** ve o yol üzerinde istediği yerde durabilir; yolunda bir eşya varsa onun ötesine geçemez, yani önü kapalı bir yere konamaz. Eşyayı tutarken gidebileceği kareler hafifçe parlar. Gidebildiği yerde eşya karelerin üstüne oturur ve kareler yeşil yanar; gidemediği yerde kareler kırmızı yanar ve sebebi yazılır (sığmıyor, yol yok ya da bandın önü kapalı). Bırakınca eşya yerine oturur ve bant sıradakini öne getirir. Gidemediği yere ya da bavul dışına bırakılan eşya bandına geri döner.
 - **Banda dokunmak** o bantta kaç eşya kaldığını, öndeki ve arkasındaki eşyayı yazar.
 - **Kapak kısayolu:** Kapağı bantta bekleyen takı kutusu oturduysa kutuya dokunmak kapağı getirip takar.
 - **El ipuçları:** 1, 2, 4, 21, 36 ve 61. bölümlerde yeni bir mekanik açılınca bavulun üstünde yarı saydam bir el kısa bir gösterim yapar: eşyayı banttan bavula sürükleme (1), eşya kaydırma (2 ve 4), oklu eşyanın yalnızca ok yönünde kayması (21), havlunun duvara itilip büzüşmesi (36) ve şeffaf kapağın takı kutusuna oturması (61). Oyuncu herhangi bir yere dokununca el kaybolur ve 6 saniye hareketsizlikten sonra geri gelir. Gösterilen hamle bir kez yapılınca bir daha çıkmaz. Yardım ekranındaki "El ipuçlarını yeniden göster" düğmesi hepsini sıfırlar.
@@ -66,7 +66,7 @@ Her onluk testere dişi ilerler: **x1–x2 ve x6–x7 ferah**, x3–x4 ve x8–x
 | 61–85 | 7×7 | ferah 12 · standart 9 · ZOR 3 · SÜPER ZOR 0 | 61: takı kutusu ve kapak; 64: organizer; 65: iki kutu |
 | 86–100 | 7×8 (90: 7×7) | ferah 14 · standart 10 · ZOR 3 · SÜPER ZOR 0 | Hepsi bir arada; 100: 20 eşyalık kuyruk |
 
-100. bölümden sonra sonsuz bölümler gelir: aynı testere dişi, sabit zorluk (iki havlu, iki kutu, iki bölme), önceden üretilmez. Bölüm başına değerler `levels.json` dosyasında; her bölümün ne kadar affedici olduğunu `node tools/simulate.js` ölçer (bkz. `docs/zorluk-egrisi-raporu.md`). **Not:** `simulate.js` ve o rapor eski kapı kuralıyla ölçer. Bantlardan serbest bırakma, eşyanın kapıdan girip kayma şartını kaldırdığı için bölümleri belirgin biçimde kolaylaştırır; eğri bantlara göre henüz yeniden ayarlanmadı.
+100. bölümden sonra sonsuz bölümler gelir: aynı testere dişi, sabit zorluk (iki havlu, iki kutu, iki bölme), önceden üretilmez. Bölüm başına değerler `levels.json` dosyasında; her bölümün ne kadar affedici olduğunu `node tools/simulate.js` ölçer (bkz. `docs/zorluk-egrisi-raporu.md`). **Not:** `simulate.js` ve o rapor eski kapı kuralıyla ölçer (tek sıra kuyruk, eşya kapıdan girip duvara ya da bir eşyaya kadar kayar). Bantlarda eşya yine kapıdan düz girer ama yolun istediği yerinde durabilir ve birden çok bandın önü aynı anda seçilebilir; bu yüzden bölümler eskisinden biraz kolaydır. Eğri bantlara göre henüz yeniden ayarlanmadı.
 
 ## Çözülebilirlik garantisi
 
@@ -78,7 +78,7 @@ Her bölüm tersine üretilir ve doğrulanır:
 4. Eşyalar oyunun kendi kurallarıyla kapılardan dışarı çıkarılır.
 5. Çıkarma sırasının tersi oyuncunun kuyruğu olur; şeffaf kapaklar, kutunun kalıcı olarak oturduğu ana yerleştirilir.
 6. Referans çözüm, gerçek kuyrukla oyun motorundan baştan sona yeniden oynatılır. Geçemeyen bölüm gösterilmez.
-7. Oyunda kuyruk sırayla bantlara dağıtılır (1. eşya ilk banda, 2. eşya ikinciye…). Her bant kuyruğun sırasını koruduğu ve bir eşya kapının bırakacağı yere doğrudan da bırakılabildiği için referans çözüm bantlardan da oynanır; bölüm çözülebilir kalır. Kapılar artık görünmez, yalnızca üreticide ve hangi kenarlarda bant olacağını seçmekte kullanılır.
+7. Oyunda her eşya, referans çözümün onu soktuğu kapının kenarındaki banda konur (kapak, kutusunun bandına). Her bant kuyruğun sırasını korur; çözüm eşyaları kuyruk sırasıyla aldığı için ihtiyaç duyduğu eşya her adımda kendi bandının önündedir ve kapıdan düz yolu, üreticinin doğruladığı kapı girişinin ta kendisidir. Bu yüzden referans çözüm bantlardan da oynanır, bölüm çözülebilir kalır; test bunu 100 bölümün hepsinde denetler. Hiç eşya almayan kenarda bant yoktur, o duvar kapalıdır.
 
 ## Geliştirme
 
