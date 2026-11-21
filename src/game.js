@@ -15,9 +15,10 @@ window.Native.ready(function () {
   const H_HARD = 0.56;
   const OUT = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
   const SIDE_NAME = { top: 'üst', right: 'sağ', bottom: 'alt', left: 'sol' };
-  /* conveyors outside the walls (root units): gap to the wall, longest housing, belt surface height, height a dragged
+  const sideTitle = side => SIDE_NAME[side][0].toLocaleUpperCase('tr') + SIDE_NAME[side].slice(1);
+  /* conveyors outside the walls (root units): gap to the wall, belt surface height, height a dragged
      item floats at. Portrait phones run out of width first, so the left and right housings are shallower. */
-  const CONV = { gap: 0.14, maxLen: 3.4, top: 0.06, hover: 0.62 };
+  const CONV = { gap: 0.14, top: 0.06, hover: 0.62 };
   const convDims = side => (side === 'left' || side === 'right' ? { D: 1.18, bd: 0.8, over: 0.1 } : { D: 1.46, bd: 1.0, over: 0.18 });
   const BOOSTERS = { undo: 5, vac: 2, shake: 2 };
 
@@ -538,11 +539,25 @@ window.Native.ready(function () {
     floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: floorTex(w, h), roughness: 0.92, envMapIntensity: 0.2 }));
     floorMesh.rotation.x = -Math.PI / 2; floorMesh.receiveShadow = true; suit.add(floorMesh);
 
-    /* items no longer come in through the walls, so every wall is closed */
+    /* the walls are closed except where a conveyor feeds in: an opening for each gate on a side with a belt,
+       framed by gold posts, so the player sees exactly which lanes a belt's items can come in through */
     for (const side of E.SIDES) {
-      const ax = E.sideAxis(side), L = ax === 'x' ? h : w, out = OUT[side], c = sideCenter(side, L / 2);
-      const m = new THREE.Mesh(roundedBox(ax === 'x' ? T : L, WALL_H, ax === 'x' ? L : T, 0.08, 2), M.wall);
-      m.position.set(c.x + out[0] * T / 2, 0, c.z + out[1] * T / 2); m.castShadow = true; m.receiveShadow = true; suit.add(m);
+      const ax = E.sideAxis(side), L = ax === 'x' ? h : w, out = OUT[side];
+      const spans = beltOf(side) ? mouthsOf(side).map(g => [g.start, g.start + g.len]).sort((a, b) => a[0] - b[0]) : [];
+      let cur = 0; const segs = [];
+      for (const [a, b] of spans) { if (a > cur) segs.push([cur, a]); cur = Math.max(cur, b); }
+      if (cur < L) segs.push([cur, L]);
+      for (const [a, b] of segs) {
+        const len = b - a, c = sideCenter(side, (a + b) / 2);
+        const m = new THREE.Mesh(roundedBox(ax === 'x' ? T : len, WALL_H, ax === 'x' ? len : T, 0.08, 2), M.wall);
+        m.position.set(c.x + out[0] * T / 2, 0, c.z + out[1] * T / 2); m.castShadow = true; m.receiveShadow = true; suit.add(m);
+      }
+      for (const [a, b] of spans) for (const [bnd, sgn] of [[a, -1], [b, 1]]) {
+        if (bnd <= 0 || bnd >= L) continue;
+        const pc = sideCenter(side, bnd + sgn * T * 0.45);
+        const post = new THREE.Mesh(roundedBox(T * 0.9, WALL_H + 0.12, T * 0.9, 0.1, 2), M.gold);
+        post.position.set(pc.x + out[0] * T / 2, 0, pc.z + out[1] * T / 2); post.castShadow = true; suit.add(post);
+      }
     }
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const m = new THREE.Mesh(roundedBox(T + 0.14, WALL_H + 0.08, T + 0.14, 0.14, 2), M.corner);
@@ -580,9 +595,12 @@ window.Native.ready(function () {
     return new THREE.Vector3(o[0] * half + (o[0] ? 0 : along), y || 0, o[1] * half + (o[1] ? 0 : along));
   }
   function buildConveyor(side) {
-    const L = E.sideAxis(side) === 'x' ? G.st.H : G.st.W, len = Math.min(CONV.maxLen, L), { D, bd, over } = convDims(side);
+    const L = E.sideAxis(side) === 'x' ? G.st.H : G.st.W, { D, bd, over } = convDims(side);
+    /* the housing sits right behind its wall openings and is exactly as wide as the lanes they open */
+    const mouths = mouthsOf(side), a0 = Math.min(...mouths.map(g => g.start)), a1 = Math.max(...mouths.map(g => g.start + g.len));
+    const len = a1 - a0, along = (a0 + a1) / 2 - L / 2;
     const frame = new THREE.Group();
-    frame.position.copy(convPoint(side, CONV.gap + D / 2, 0)); frame.rotation.y = CONV_TURN[side];
+    frame.position.copy(convPoint(side, CONV.gap + D / 2, along)); frame.rotation.y = CONV_TURN[side];
     suit.add(frame);
     const cream = convMat.cream.clone(), badgeMat = convMat.badge.clone();
     addMesh(frame, roundedBox(len + 0.12, 0.14, D + 0.12, 0.12, 2), M.gold, 0, -0.66, 0);                        // gold foot
@@ -602,7 +620,7 @@ window.Native.ready(function () {
 
     /* blue count badge on the outer edge: a pill lying along the wall */
     const vert = E.sideAxis(side) === 'x', thick = vert ? 0.42 : 0.48, bw = vert ? thick : 1.02, bh = vert ? 1.02 : thick;
-    const badge = new THREE.Group(); badge.position.copy(convPoint(side, CONV.gap + D + over - thick / 2, 0, CONV.top - 0.02)); suit.add(badge);
+    const badge = new THREE.Group(); badge.position.copy(convPoint(side, CONV.gap + D + over - thick / 2, along, CONV.top - 0.02)); suit.add(badge);
     addMesh(badge, roundedBox(bw, 0.13, bh, 0.22, 3), badgeMat);
     addMesh(badge, roundedBox(bw + 0.08, 0.06, bh + 0.08, 0.25, 2), cream, 0, -0.02, 0, false);
     const cv = document.createElement('canvas'); cv.width = Math.round(bw * 128); cv.height = Math.round(bh * 128);
@@ -610,8 +628,22 @@ window.Native.ready(function () {
     const label = new THREE.Mesh(planeGeo(bw, bh), new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false }));
     label.rotation.x = -Math.PI / 2; label.position.y = 0.135; label.renderOrder = 3; badge.add(label);
 
-    const slot = convPoint(side, CONV.gap + 0.1 + bd / 2, 0, CONV.top + 0.01);
-    convViews.set(side, { side, len, blen, D, bd, cream, badgeMat, beltMat, tex, cv, ct, slot, entry: convPoint(side, CONV.gap + 0.1 + bd + 0.3, 0, CONV.top + 0.01),
+    /* a short run of belt crosses each opening, so items visibly ride from the conveyor into the suitcase */
+    const beltMats = [beltMat], texes = [tex], sillOut = CONV.gap + 0.12, depth = WALL_T + sillOut;
+    for (const g of mouths) {
+      const sill = new THREE.Group();
+      sill.position.copy(convPoint(side, (sillOut - WALL_T) / 2, g.start + g.len / 2 - L / 2)); sill.rotation.y = CONV_TURN[side];
+      suit.add(sill);
+      addMesh(sill, roundedBox(g.len - 0.04, 0.36, depth, 0.05, 2), cream, 0, -0.33, 0);
+      const t = ribBase.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, depth / 0.17);
+      const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, envMapIntensity: 0.25 });
+      const strip = new THREE.Mesh(planeGeo(g.len - 0.16, depth - 0.02), mat);
+      strip.rotation.x = -Math.PI / 2; strip.position.y = 0.034; strip.receiveShadow = true; sill.add(strip);
+      beltMats.push(mat); texes.push(t);
+    }
+
+    const slot = convPoint(side, CONV.gap + 0.1 + bd / 2, along, CONV.top + 0.01);
+    convViews.set(side, { side, len, blen, D, bd, cream, badgeMat, beltMats, texes, cv, ct, slot, entry: convPoint(side, CONV.gap + 0.1 + bd + 0.3, along, CONV.top + 0.01),
       front: null, count: -1, phase: E.SIDES.indexOf(side) * 1.7 });
   }
   /* waiting items shrink to fit their belt: never larger than 0.62, so the count badge beside the belt stays in view */
@@ -635,7 +667,7 @@ window.Native.ready(function () {
     const empty = n === 0;
     v.cream.color.copy(empty ? DIM.cream : convMat.cream.color);
     v.badgeMat.color.copy(empty ? DIM.badge : convMat.badge.color);
-    v.beltMat.color.set(empty ? DIM.belt : 0xffffff);
+    for (const m of v.beltMats) m.color.set(empty ? DIM.belt : 0xffffff);
   }
   function redrawBadges() { for (const v of convViews.values()) { const n = v.count; v.count = -1; drawBadge(v, n); } }
   /* brings a conveyor's look in line with its belt. mode: 'instant' | 'advance' (belt rolls, next item comes
@@ -649,7 +681,7 @@ window.Native.ready(function () {
       const g = v.front.group; v.front = null;
       gsap.killTweensOf(g.position); gsap.killTweensOf(g.scale); root.remove(g);
     }
-    if (mode === 'advance' && !REDUCED) gsap.to(v.tex.offset, { y: v.tex.offset.y - 1.0 / 0.17, duration: 0.42, ease: 'power2.out' });   // the belt rolls one step toward the wall
+    if (mode === 'advance' && !REDUCED) for (const t of v.texes) gsap.to(t.offset, { y: t.offset.y - 1.0 / 0.17, duration: 0.42, ease: 'power2.out' });   // the belt rolls one step toward the wall
     if (!it || v.front) return;
     const g = itemGroup(it), s = beltScale(it, side);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -679,14 +711,37 @@ window.Native.ready(function () {
       syncConveyor(b.side, p || 'instant');
     }
   }
-  /* deals the level's queue round-robin onto its belts. Each belt keeps the queue's relative order, so the
-     reference solution still plays (it takes items in queue order, each one is then at the front of its belt),
-     and a free drop can always land where the solution's gate entry would have: every level stays solvable. */
+  /* deals the level's queue onto its belts: each item goes to the belt on the side whose gate the reference
+     solution brings it in through (a lid rides with its jewelry box). Each belt keeps the queue's relative order,
+     so the solution still plays: it takes items in queue order, each one is then at the front of its belt, and
+     its straight path in from that side is the gate entry the generator checked. Every level stays solvable. */
   function dealBelts(lv) {
-    const sides = E.SIDES.filter(s => lv.gates.some(g => g.side === s));
-    const belts = sides.map(side => ({ side, items: [] }));
-    lv.queue.forEach((it, i) => belts[i % belts.length].items.push(it));
-    return belts;
+    const sideOf = new Map();
+    for (const a of lv.solution) if (a.t === 'enter') sideOf.set(a.id, lv.gates[a.gi].side);
+    const open = E.SIDES.filter(s => lv.gates.some(g => g.side === s));
+    const by = new Map(open.map(s => [s, []]));
+    for (const it of lv.queue) {
+      let side = it.type === 'cap' ? sideOf.get(it.baseId) : sideOf.get(it.id);
+      if (!by.has(side)) side = open.reduce((a, s) => (by.get(s).length < by.get(a).length ? s : a), open[0]);
+      by.get(side).push(it);
+    }
+    return open.filter(s => by.get(s).length).map(side => ({ side, items: by.get(side) }));
+  }
+  /* the gates on a belt's side: the wall openings its items come in through */
+  const mouthsOf = side => G.st.gates.filter(g => g.side === side);
+  /* every spot a belt's item can reach: it comes in straight through one of the openings on the belt's side
+     and may stop anywhere along that clear path, the way items slide inside the suitcase; anything standing
+     in the path stops it there */
+  function reachSpots(item, side) {
+    const g = E.occ(G.st), out = [];
+    for (const gate of mouthsOf(side)) for (const o of E.entryOptions(G.st, item, gate, g)) {
+      const dx = Math.sign(o.ex - o.x), dy = Math.sign(o.ey - o.y);
+      for (let x = o.x, y = o.y; ; x += dx, y += dy) {
+        out.push({ x, y });
+        if (x === o.ex && y === o.ey) break;
+      }
+    }
+    return out;
   }
 
   /* ---------- blocks (travel items) ---------- */
@@ -1135,10 +1190,12 @@ window.Native.ready(function () {
   function pushUndo() { if (!G.t0) G.t0 = performance.now(); G.undo.push(snapshot()); if (G.undo.length > 60) G.undo.shift(); }
 
   /* ---------- dropping a belt's front item into the suitcase ---------- */
-  /* where an item whose centre floats over grid point (cx, cy) would land: the nearest free spot within one
-     cell (ok), the cells under it when it is blocked (ok: false), or null when it is not over the suitcase.
+  /* where an item whose centre floats over grid point (cx, cy) would land. reach is the item's reachable
+     spots (reachSpots): the nearest one within about half a cell is ok; otherwise the cells under it come back
+     with ok: false and why = 'full' (something is there), 'path' (free, but no clear way in from the belt) or
+     'closed' (the belt's openings are blocked). null when it is not over the suitcase.
      A lid only lands on its own jewelry box, and only once that box cannot slide any more. */
-  function dropSpot(item, cx, cy) {
+  function dropSpot(item, cx, cy, reach) {
     if (item.type === 'cap') {
       const b = E.blockById(G.st, item.baseId);
       if (b && cx > b.x - 0.7 && cx < b.x + b.w + 0.7 && cy > b.y - 0.7 && cy < b.y + b.h + 0.7)
@@ -1147,11 +1204,30 @@ window.Native.ready(function () {
     if (cx < -0.5 || cy < -0.5 || cx > G.st.W + 0.5 || cy > G.st.H + 0.5) return null;
     const w = item.w, h = item.h, rx = cx - w / 2, ry = cy - h / 2;
     if (item.type === 'cap') return { x: Math.round(rx), y: Math.round(ry), w, h, ok: false, away: true };
-    const g = E.occ(G.st), cands = [];
-    for (const x of [Math.floor(rx), Math.ceil(rx)]) for (const y of [Math.floor(ry), Math.ceil(ry)]) cands.push({ x, y, d: (x - rx) * (x - rx) + (y - ry) * (y - ry) });
-    cands.sort((p, q) => p.d - q.d);
-    for (const c of cands) if (E.rectFree(G.st, g, c.x, c.y, w, h)) return { x: c.x, y: c.y, w, h, ok: true };
-    return { x: Math.round(rx), y: Math.round(ry), w, h, ok: false };
+    let best = null, bd = 0.6;
+    for (const p of reach) { const d = (p.x - rx) * (p.x - rx) + (p.y - ry) * (p.y - ry); if (d < bd) { bd = d; best = p; } }
+    if (best) return { x: best.x, y: best.y, w, h, ok: true };
+    const x = Math.max(0, Math.min(G.st.W - w, Math.round(rx))), y = Math.max(0, Math.min(G.st.H - h, Math.round(ry)));
+    const why = !reach.length ? 'closed' : E.rectFree(G.st, E.occ(G.st), x, y, w, h) ? 'path' : 'full';
+    return { x, y, w, h, ok: false, why };
+  }
+  /* while an item is held, the cells it can reach from its belt glow faintly: its lanes into the suitcase */
+  const laneMarks = [], LANE = lin('#A8F5CF');
+  function showLane(item, reach) {
+    const cells = new Set();
+    if (item && item.type !== 'cap') for (const p of reach) for (let y = p.y; y < p.y + item.h; y++) for (let x = p.x; x < p.x + item.w; x++) cells.add(y * G.st.W + x);
+    let k = 0;
+    for (const c of cells) {
+      let m = laneMarks[k];
+      if (!m) {
+        m = new THREE.Mesh(planeGeo(0.94, 0.94), new THREE.MeshBasicMaterial({ map: cellTex, transparent: true, depthWrite: false, color: LANE, opacity: 0.4 }));
+        m.rotation.x = -Math.PI / 2; m.renderOrder = 5; laneMarks.push(m);
+      }
+      if (m.parent !== root) root.add(m);
+      const p = localOf(c % G.st.W + 0.5, Math.floor(c / G.st.W) + 0.5);
+      m.position.set(p.x, 0.012, p.z); m.visible = true; k++;
+    }
+    for (; k < laneMarks.length; k++) laneMarks[k].visible = false;
   }
   /* green cells where the item would land, red ones where it does not fit */
   const marks = [], MARK_OK = lin('#3FE07A'), MARK_NO = lin('#FF4D5A');
@@ -1174,7 +1250,7 @@ window.Native.ready(function () {
     }
     for (; k < marks.length; k++) marks[k].visible = false;
   }
-  const hideMarks = () => showMarks(null);
+  const hideMarks = () => { showMarks(null); showLane(null, []); };
 
   /* lifts a belt's front item off its slot; it stays the belt's front until it is placed or springs back */
   function takeFront(side) {
@@ -1248,7 +1324,7 @@ window.Native.ready(function () {
     if (!item || G.busy || G.won) return false;
     let spot;
     if (item.type === 'cap') { const b = E.blockById(G.st, item.baseId); spot = b && { x: b.x, y: b.y, w: b.w, h: b.h, ok: !b.capped && E.isSnug(G.st, b), cap: b }; }
-    else spot = { x, y, w: item.w, h: item.h, ok: E.rectFree(G.st, E.occ(G.st), x, y, item.w, item.h) };
+    else spot = { x, y, w: item.w, h: item.h, ok: reachSpots(item, side).some(p => p.x === x && p.y === y) };
     if (!spot || !spot.ok) return false;
     const f = takeFront(side); if (!f) return false;
     const c = blockCenter(item, spot.x, spot.y);
@@ -1259,18 +1335,13 @@ window.Native.ready(function () {
       .to(f.group.scale, { x: 1, y: 1, z: 1, duration: 0.26, ease: 'power2.inOut' }, '<');
     return true;
   }
-  /* the board is stuck when no belt's front item fits anywhere and nothing inside can move */
-  function fitsAnywhere(w, h, g) {
-    for (let y = 0; y + h <= G.st.H; y++) for (let x = 0; x + w <= G.st.W; x++) if (E.rectFree(G.st, g, x, y, w, h)) return true;
-    return false;
-  }
-  function frontPlaceable(it, g) {
+  /* the board is stuck when no belt's front item can get in and nothing inside can move */
+  function frontPlaceable(it, side) {
     if (it.type === 'cap') { const b = E.blockById(G.st, it.baseId); return !!b && !b.capped && E.isSnug(G.st, b); }
-    return fitsAnywhere(it.w, it.h, g);
+    return reachSpots(it, side).length > 0;
   }
   function canAct() {
-    const g = E.occ(G.st);
-    if (G.belts.some(b => b.items.length && frontPlaceable(b.items[0], g))) return true;
+    if (G.belts.some(b => b.items.length && frontPlaceable(b.items[0], b.side))) return true;
     return G.st.blocks.some(b => E.blockCanMove(G.st, b));
   }
   function commitSlide(b, x, y, animate) {
@@ -1485,13 +1556,15 @@ window.Native.ready(function () {
       const f = takeFront(d.side);
       if (!f) { bdrag = null; return; }
       d.active = true; d.f = f;
+      d.reach = d.item.type === 'cap' ? [] : reachSpots(d.item, d.side);   // the board stands still while an item is held
+      showLane(d.item, d.reach);
       canvas.classList.add('grabbing');
       gsap.to(f.group.scale, { x: 1, y: 1, z: 1, duration: 0.14, ease: 'power2.out' });
       sfx.pick(); haptic(5);
     }
     const gp = gridAt(e.clientX, e.clientY - d.lift, CONV.hover + 0.2);
     if (!gp) return;
-    const spot = dropSpot(d.item, gp.gx, gp.gy), was = d.spot;
+    const spot = dropSpot(d.item, gp.gx, gp.gy, d.reach), was = d.spot;
     /* over a spot it fits: the item clicks into place just above those cells and is its own preview;
        elsewhere it floats under the pointer */
     if (spot && spot.ok) { const c = blockCenter(spot, spot.x, spot.y); d.f.group.position.set(c.x, spot.cap ? JEWEL_H + 0.12 : 0.24, c.z); }
@@ -1513,7 +1586,9 @@ window.Native.ready(function () {
     if (d.item.type === 'cap') {
       if (spot.away) toast('Şeffaf kapak yalnızca kendi takı kutusuna oturur.', 2400, 'warn');
       else { wiggle(spot.cap.id); toast('Önce takı kutusunu kilitle: hiçbir yöne kaymasın.', 2800, 'warn'); }
-    } else toast(`Buraya sığmıyor: ${itemLabel(d.item)} ${d.item.w}×${d.item.h} kare istiyor.`, 2400, 'warn');
+    } else if (spot.why === 'closed') toast(`${sideTitle(d.side)} bandın önü kapalı: önce kapıdan içeri yol aç.`, 2600, 'warn');
+    else if (spot.why === 'path') toast(`Oraya yol yok: eşya ${SIDE_NAME[d.side]} banttan düz girer, önündeki eşyaların üstünden atlayamaz.`, 2800, 'warn');
+    else toast(`Buraya sığmıyor: ${itemLabel(d.item)} ${d.item.w}×${d.item.h} kare istiyor.`, 2400, 'warn');
   }
   function cancelBeltDrag() {
     if (!bdrag) return;
@@ -1531,8 +1606,8 @@ window.Native.ready(function () {
       const g = v.front.group;
       gsap.fromTo(g.rotation, { y: 0 }, { y: 0.12, duration: 0.06, yoyo: true, repeat: 3, ease: 'sine.inOut', onComplete: () => { g.rotation.y = 0; } });
     }
-    const next = belt.items[1], name = SIDE_NAME[side];
-    toast(`${name[0].toUpperCase() + name.slice(1)} bantta ${belt.items.length} eşya: önde ${itemLabel(it, true)}${next ? `, sonra ${itemLabel(next)}` : ''}. Tut ve bavula sürükle.`, 3200);
+    const next = belt.items[1];
+    toast(`${sideTitle(side)} bantta ${belt.items.length} eşya: önde ${itemLabel(it, true)}${next ? `, sonra ${itemLabel(next)}` : ''}. Tut ve kapıdan içeri sürükle.`, 3200);
   }
 
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -1624,13 +1699,13 @@ window.Native.ready(function () {
   /* ---- Guide banner: the text line that rides along with the ghost hand ---- */
   el.guideBanner = $('#guideBanner'); el.guideText = $('#guideText');
   const GUIDE = {
-    drop: 'Banttaki eşyayı tut, bavula sürükle ve bırak!',
+    drop: 'Eşyayı banttan tut, kapıdan içeri sürükle: önü açık yola bırak!',
     slide: 'Kutudaki bir eşyayı tut ve boşluğa kaydır!',
     axis: '↔ ↕ Oklu eşya yalnızca ok yönünde kayar!',
     towel: 'Havluyu duvara doğru itmeye devam et: 1×3 → 1×2!',
     lid: 'Takı kutusu kıpırdamıyor: kapağı banttan üstüne sürükle!'
   };
-  const GUIDE_OK = { drop: 'Harika! Diğer bantlardan da yerleştir.', slide: 'Süper! Eşyaları kaydırarak yer açabilirsin.', axis: 'Tamam! Ok yönü = kayma yönü.', towel: 'Büzüştü! Havlu artık 1×2.', lid: 'Kapak takıldı!' };
+  const GUIDE_OK = { drop: 'Harika! Her eşya kendi bandının kapısından düz girer.', slide: 'Süper! Eşyaları kaydırarak yer açabilirsin.', axis: 'Tamam! Ok yönü = kayma yönü.', towel: 'Büzüştü! Havlu artık 1×2.', lid: 'Kapak takıldı!' };
   const guide = { mode: null, kind: null, tone: '', timer: 0, prev: null };
   const GUIDE_TONES = ['ok', 'warn', 'info', 'win', 'hard', 'super'];
   function setGuide(text, mode, kind, tone) {
@@ -1708,16 +1783,21 @@ window.Native.ready(function () {
     }
     return best && { axis: best.ax, x: best.ax === 'x' ? best.t : b.x, y: best.ax === 'y' ? best.t : b.y, d: best.d };
   }
-  /* a belt's front item and a free spot for it: where the generator's finished suitcase has it, when that is free */
+  /* the front item the reference solution brings in first, with its way in: the doorway cell it passes (via)
+     and the spot at the end of that clear path, which is where the generator's solution lands it */
   function dropPlan() {
+    const order = new Map();
+    G.level.solution.forEach((a, i) => { if (a.t === 'enter' && !order.has(a.id)) order.set(a.id, i); });
+    const rank = bl => (order.has(bl.items[0].id) ? order.get(bl.items[0].id) : 1e9);
+    const belts = G.belts.filter(bl => bl.items[0] && bl.items[0].type !== 'cap').sort((p, q) => rank(p) - rank(q));
     const g = E.occ(G.st);
-    for (const belt of G.belts) {
-      const it = belt.items[0];
-      if (!it || it.type === 'cap') continue;
-      const want = (G.level.solvedLayout || []).find(o => o.id === it.id);
-      let spot = want && want.w === it.w && want.h === it.h && E.rectFree(G.st, g, want.x, want.y, it.w, it.h) ? { x: want.x, y: want.y } : null;
-      for (let y = 0; !spot && y + it.h <= G.st.H; y++) for (let x = 0; !spot && x + it.w <= G.st.W; x++) if (E.rectFree(G.st, g, x, y, it.w, it.h)) spot = { x, y };
-      if (spot) return { type: 'drop', side: belt.side, item: it, x: spot.x, y: spot.y };
+    for (const belt of belts) {
+      const it = belt.items[0], opts = [];
+      for (const gate of mouthsOf(belt.side)) for (const o of E.entryOptions(G.st, it, gate, g)) opts.push({ gate, o });
+      if (!opts.length) continue;
+      const sol = G.level.solution.find(a => a.t === 'enter' && a.id === it.id), sg = sol && G.st.gates[sol.gi];
+      const pick = (sg && opts.find(p => p.gate.side === sg.side && p.gate.start === sg.start && p.o.offset === sol.offset)) || opts[0];
+      return { type: 'drop', side: belt.side, item: it, x: pick.o.ex, y: pick.o.ey, via: { x: pick.o.x, y: pick.o.y } };
     }
     return null;
   }
@@ -1783,7 +1863,7 @@ window.Native.ready(function () {
     const end = () => { tl.to(tut, { alpha: 0, fade: 0, trailAlpha: 0, duration: 0.3 }, '+=0.5'); };
 
     /* the hand picks the item off its belt, lifts it, carries it over `to` and sets it down at height `land` */
-    const carry = (side, item, holo, to, land) => {
+    const carry = (side, item, holo, to, land, via) => {
       const v = convViews.get(side), s = beltScale(item, side), slot = v.slot.clone(), grip = slot.clone();
       grip.y += 0.3;
       const up = to.clone(); up.y = CONV.hover + 0.35;
@@ -1793,9 +1873,14 @@ window.Native.ready(function () {
       press(); tl.to(tut, { fade: 1.6, duration: 0.2 }, '<');
       tl.to(holo.position, { y: CONV.hover, duration: 0.16, ease: 'power2.out' });
       tl.to(holo.scale, { x: 1, y: 1, z: 1, duration: 0.16 }, '<');
-      trail(grip, up);
-      const d = 0.55 + slot.distanceTo(to) * 0.08;
-      moveHand(up, d); tl.to(holo.position, { x: to.x, z: to.z, duration: d, ease: 'power2.inOut' }, '<');
+      if (via) {   // in through the doorway first, then straight along the lane (the trail shows that lane)
+        const upVia = via.clone(); upVia.y = up.y;
+        const d0 = 0.45 + slot.distanceTo(via) * 0.08;
+        moveHand(upVia, d0); tl.to(holo.position, { x: via.x, z: via.z, duration: d0, ease: 'power2.inOut' }, '<');
+        if (via.distanceTo(to) > 0.01) trail(upVia, up);
+      } else trail(grip, up);
+      const from = via || slot, d = 0.4 + from.distanceTo(to) * 0.1;
+      moveHand(up, d, via ? 'power1.inOut' : null); tl.to(holo.position, { x: to.x, z: to.z, duration: d, ease: via ? 'power1.inOut' : 'power2.inOut' }, '<');
       release();
       tl.to(tut, { trailAlpha: 0, duration: 0.2 }, '<');
       tl.to(holo.position, { y: land, duration: 0.16, ease: 'power3.in' }, '<');
@@ -1803,7 +1888,7 @@ window.Native.ready(function () {
 
     if (plan.type === 'drop') {
       const holo = holoify(itemGroup(plan.item)); root.add(holo); tut.holo = holo;
-      carry(plan.side, plan.item, holo, blockCenter(plan.item, plan.x, plan.y), 0.01);
+      carry(plan.side, plan.item, holo, blockCenter(plan.item, plan.x, plan.y), 0.01, plan.via && blockCenter(plan.item, plan.via.x, plan.via.y));
       tl.to(holo.scale, { x: 1.08, y: 0.86, z: 1.08, duration: 0.08, yoyo: true, repeat: 1 });
       end();
     } else if (plan.type === 'slide' || plan.type === 'axis') {
@@ -2588,10 +2673,10 @@ window.Native.ready(function () {
     G.failOpen = true;
     const fronts = G.belts.map(bl => bl.items[0]).filter(Boolean), lidsOnly = fronts.length > 0 && fronts.every(it => it.type === 'cap');
     PJA.levelFail({ reason: full ? 'full' : lidsOnly ? 'lid_stuck' : 'no_entry' });
-    let txt = 'Bantların önündeki eşyaların hiçbiri bavula sığmıyor ve içeride kıpırdayabilen eşya kalmadı.';
+    let txt = 'Bantların önündeki eşyaların hiçbiri kapısından içeri giremiyor ve içeride kıpırdayabilen eşya kalmadı.';
     if (full) txt = 'Bavul doldu ama bantlarda eşya kaldı. Havluları sıkıştırmak ya da Vakum kullanmak yer açar.';
     else if (lidsOnly) txt = 'Bantlarda kapak sırada ama takı kutusu yerine oturmuyor ve hiçbir eşya kıpırdayamıyor.';
-    else if (G.level.gapCount > 0) txt = 'Yer var ama dağınık: bantların önündeki eşyaların hiçbiri sığmıyor ve içeride kıpırdayabilen eşya kalmadı.';
+    else if (G.level.gapCount > 0) txt = 'Yer var ama yolu kapalı ya da dağınık: bantların önündeki eşyaların hiçbiri içeri giremiyor ve içeride kıpırdayabilen eşya kalmadı.';
     failBase = txt; failNote = ''; adOffered.delete('fail_undo');
     renderFail();
     el.failOv.hidden = false; sfx.fail(); haptic([30, 60, 30]);
@@ -2717,7 +2802,7 @@ window.Native.ready(function () {
   let introTimer = 0, spikeTimer = 0;
   /* level intros that talked about gates; the level book keeps its own text, these lines describe the belts */
   const INTRO_NOW = {
-    1: 'Banttaki eşyayı tut, bavula sürükle ve bırak!',
+    1: 'Eşyalar bandın kapısından düz girer: tut ve önü açık yola sürükle!',
     4: 'Yeni: El konsolu 1×3. Uzun bir boşluk bul ya da kaydırarak aç.',
     13: 'Bantların önündeki eşyalara bak: büyüklere yer bırak.',
     25: 'Oklu eşyalar bavulda yalnızca ok yönünde kayar: doğru yere bırak.',
@@ -2841,6 +2926,10 @@ window.Native.ready(function () {
     return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
   };
   window.__pj.conveyors = () => G.belts.map(b => { const v = convViews.get(b.side); return { side: b.side, count: b.items.length, front: b.items[0] ? b.items[0].id : null, shown: v && v.front ? v.front.id : null, badge: v ? v.count : null }; });
+  window.__pj.reachSpots = (item, side) => reachSpots(item, side);
+  window.__pj.dealBelts = lv => dealBelts(lv);
+  window.__pj.marks = () => marks.filter(m => m.visible && m.parent).map(m => ({ red: m.material.color.equals(MARK_NO) }))
+    .concat(laneMarks.filter(m => m.visible && m.parent).map(() => ({ lane: true })));
   window.__pj.autoplay = function (speed, maxSteps) {
     speed = speed || 1;
     const sol = G.level.solution.slice(0, maxSteps || undefined);
