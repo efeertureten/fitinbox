@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=DM+Mono:wght@500&family=Fredoka:wght@500;600;700&display=swap">
 <style>
 /* Layout: full-bleed 3D stage (the suitcase) with two HUD bands pinned over it —
-   a luggage tag + fill gauge on top, a security-tray conveyor + boosters below.
+   a luggage tag + fill gauge on top, the boosters below; the item conveyors are 3D, around the suitcase.
    Look: "toy-glossy" casual puzzle — every control is a candy-plastic slab with a
    navy outline, a specular strip on top, a darker lip at the bottom and a navy
    3D base under it, sitting on a deep airport-teal backdrop. */
@@ -17,7 +17,6 @@
   --ok: #2CCB6F; --ok-deep: #13894A;
   --gold: #FFC82C; --gold-hi: #FFE36B;
   --navy-1: #2B3566; --navy-2: #1A2144; --navy-rim: #4A5B9E;
-  --belt-1: #1E2442; --belt-2: #14182E; --belt-rim: #3B4675;
   --ice-rim: #8CCBFF; --ice-lip: #A9CFF5; --ice-base: #6B9CD8;
   --scrim: rgba(12, 20, 44, .62);
   --f-display: "Bungee", "Arial Black", Impact, system-ui, sans-serif;
@@ -51,7 +50,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 
 /* ---------- toy-glossy system ----------
    per control: --g1/--g2 face gradient, --lipc bottom lip, --edge outline + base */
-.icon-btn, .btn:not(.ghost), .buy-btn, .booster, .stamp, .q-all, .shake-pick button, .lv, .res-replay {
+.icon-btn, .btn:not(.ghost), .buy-btn, .booster, .stamp, .shake-pick button, .lv, .res-replay {
   --gloss-sh: inset 0 3px 0 rgba(255, 255, 255, .65), inset 0 -5px 0 var(--lipc, rgba(0, 0, 0, .2)), 0 5px 0 var(--edge, var(--line)), 0 10px 18px rgba(15, 20, 45, .3);
   --gloss-press: inset 0 3px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 var(--lipc, rgba(0, 0, 0, .2)), 0 2px 0 var(--edge, var(--line)), 0 4px 8px rgba(15, 20, 45, .3);
   position: relative; isolation: isolate;
@@ -64,7 +63,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   content: ""; position: absolute; z-index: -1; left: 10%; right: 10%; top: 3px; height: 38%; border-radius: 999px;
   background: linear-gradient(180deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .06)); pointer-events: none;
 }
-.icon-btn:active, .btn:not(.ghost):not(:disabled):active, .buy-btn:not(:disabled):active, .booster:active, .q-all:not(:disabled):active,
+.icon-btn:active, .btn:not(.ghost):not(:disabled):active, .buy-btn:not(:disabled):active, .booster:active,
 .shake-pick button:active, .lv:not(.locked):active, .res-replay:active { transform: translateY(3px); box-shadow: var(--gloss-press); }
 
 /* ---------- top band ---------- */
@@ -168,67 +167,6 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 /* ---------- bottom band ---------- */
 #hudBottom { bottom: 0; padding-block: 0 16px; }
 #hudBottom .hud-inner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.belt-wrap { min-width: 0; margin-inline: 3px; padding: 8px 10px 11px; border-radius: 24px;
-  background: linear-gradient(180deg, var(--belt-1), var(--belt-2)); border: 3px solid var(--belt-rim);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .14), inset 0 -5px 0 rgba(0, 0, 0, .35),
-              0 0 0 2.5px var(--line), 0 6px 0 2.5px var(--line), 0 16px 26px rgba(10, 15, 35, .38); }
-.belt-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 2px 7px; }
-.belt-head #hint { color: #FFD66B; font: 700 13px/1.2 var(--f-ui); text-shadow: 0 2px 0 rgba(0, 0, 0, .5); text-align: right; min-width: 0; }
-.q-all { --g1: #5568B0; --g2: #2E3A70; --lipc: #222B57; --edge: #0B0F22;
-  display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; height: 30px; padding: 0 7px 2px 11px; border-width: 2.5px; border-radius: 999px; cursor: pointer;
-  color: #fff; font: 400 10.5px/1 var(--f-display); letter-spacing: .06em; text-transform: uppercase; text-shadow: 0 1.5px 0 #0B0F22;
-  --gloss-sh: inset 0 2px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 #222B57, 0 3px 0 #0B0F22; --gloss-press: inset 0 2px 0 rgba(255, 255, 255, .3), 0 1px 0 #0B0F22; }
-.q-all b { display: grid; place-items: center; min-width: 22px; height: 19px; padding: 0 6px; border-radius: 999px; background: #fff; color: var(--ink);
-  font: 400 11px/1 var(--f-display); letter-spacing: 0; text-shadow: none; box-shadow: inset 0 -2px 0 rgba(24, 33, 61, .18); font-variant-numeric: tabular-nums; }
-.q-all svg { width: 11px; height: 11px; }
-.q-all:disabled { opacity: .5; cursor: default; }
-.belt { position: relative; display: flex; align-items: flex-end; gap: 10px; min-height: 108px; padding: 15px 8px 11px; border-radius: 16px;
-  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 8px; scrollbar-width: none; touch-action: pan-x;
-  background: linear-gradient(180deg, rgba(0, 0, 0, .4), transparent 28%, transparent 72%, rgba(0, 0, 0, .32)),
-              repeating-linear-gradient(90deg, #283058 0 26px, #1A2042 26px 29px);
-  background-size: 100% 100%, 29px 100%;
-  box-shadow: inset 0 6px 10px rgba(0, 0, 0, .55), inset 0 -2px 0 rgba(255, 255, 255, .07), inset 0 0 0 2px rgba(0, 0, 0, .25); }
-.belt.roll { animation: roll .35s ease-out; }
-@keyframes roll { from { background-position: 29px 0; } to { background-position: 0 0; } }
-.tray { position: relative; flex: 0 0 auto; width: 78px; height: 74px; border-radius: 16px; border: 3px solid var(--ice-rim); padding: 0 0 14px;
-  background: linear-gradient(180deg, #FFFFFF 0%, #EAF4FF 45%, #CBE5FF 100%); display: grid; place-items: center;
-  box-shadow: inset 0 3px 0 #fff, inset 0 -5px 0 var(--ice-lip), 0 6px 0 var(--ice-base), 0 9px 8px rgba(0, 0, 0, .35); }
-.tray.head { width: 104px; height: 88px; cursor: grab; touch-action: none; border-color: #FFB53D;
-  box-shadow: inset 0 3px 0 #fff, inset 0 -5px 0 var(--ice-lip), 0 6px 0 #D9832A, 0 0 0 3px rgba(255, 196, 80, .35), 0 0 20px rgba(255, 170, 60, .6); }
-.tray.head::before { content: "SIRADA"; position: absolute; top: 0; left: 50%; z-index: 2; transform: translate(-50%, -62%); white-space: nowrap;
-  padding: 4px 9px 5px; border-radius: 999px; border: 2px solid var(--line);
-  background: linear-gradient(180deg, #FFA266, #FF5A2A 60%, #E0360E); color: #fff; font: 400 9.5px/1 var(--f-display); letter-spacing: .08em;
-  text-shadow: 0 1px 0 rgba(90, 20, 0, .55); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 2px 0 var(--line); }
-.tray.head.selected { transform: translateY(-6px); border-color: #FF8A3D;
-  box-shadow: inset 0 3px 0 #fff, inset 0 -5px 0 var(--ice-lip), 0 0 0 3px #FF6A3D, 0 10px 0 #D9832A, 0 0 26px rgba(255, 140, 60, .85); }
-.tray.head.dragging { opacity: .45; }
-.tray.enter { animation: slideIn .35s cubic-bezier(.2, .9, .3, 1.15); }
-@keyframes slideIn { from { transform: translateX(var(--from, 90px)); } to { transform: none; } }
-.tray-lbl { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 700 10.5px/1 var(--f-ui); color: #2B3A6B; letter-spacing: .01em; white-space: nowrap; }
-.tray-lbl.long { font-size: 9px; letter-spacing: 0; }
-.belt::-webkit-scrollbar { display: none; }
-.belt.fade-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
-.belt.fade-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
-.belt.fade-l.fade-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 44px), transparent); }
-.tray { scroll-snap-align: start; }
-.tray.far { width: 56px; height: 60px; padding: 0; border-radius: 13px; border-width: 2.5px; background: linear-gradient(180deg, #F4F9FF, #C2DBF7);
-  box-shadow: inset 0 2px 0 #fff, inset 0 -4px 0 var(--ice-lip), 0 4px 0 var(--ice-base), 0 7px 6px rgba(0, 0, 0, .3); }
-.tray-num { position: absolute; top: -1px; left: 50%; z-index: 2; transform: translate(-50%, -55%); padding: 3px 6px; border-radius: 999px;
-  background: linear-gradient(180deg, #5568B0, #2B3566); color: #fff; border: 2px solid #0B0F22; font: 400 9px/1 var(--f-display); font-variant-numeric: tabular-nums; }
-.empty-belt { color: #9AA6D6; font: 600 13px/1.4 var(--f-ui); align-self: center; padding: 0 8px; }
-
-.ico { position: relative; display: grid; place-items: center; width: var(--box); height: var(--box); }
-.ico img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; filter: drop-shadow(0 3px 2px rgba(24, 33, 61, .3)); }
-.ico.it-joker img { filter: sepia(1) saturate(2.6) hue-rotate(-14deg) brightness(1.06) drop-shadow(0 3px 2px rgba(24, 33, 61, .3)); }
-.ico .joker-star { position: absolute; left: 6%; top: 4%; color: #F2B93B; font-size: calc(var(--box) * .32); line-height: 1; text-shadow: 0 1px 0 #fff, 0 2px 0 var(--line); }
-.tray .axis-badge, .q-item .axis-badge { position: absolute; left: 4px; top: 4px; min-width: 24px; height: 21px; padding: 0 4px; border-radius: 999px;
-  background: linear-gradient(180deg, #3A4880, #18213D); color: #fff; border: 2px solid #fff;
-  font: 700 13px/17px var(--f-ui); text-align: center; box-shadow: 0 2px 0 var(--line); }
-.tray .fp, .q-item .fp { position: absolute; right: 6px; top: 6px; overflow: visible; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .9)); }
-.fp rect { fill: var(--ink); }
-.fp rect.soft { fill: rgba(255, 255, 255, .8); stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 2 1.6; }
-.fp rect.lid { fill: rgba(221, 243, 255, .9); stroke: #C9971F; stroke-width: 1.4; }
-
 /* ---------- boosters: jelly slabs, icon + name inside, count balloon on the corner ---------- */
 .boosters { display: flex; justify-content: center; gap: 14px; }
 .booster { --g1: color-mix(in srgb, var(--b) 62%, #fff); --g2: var(--b); --lipc: var(--bd);
@@ -476,18 +414,6 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   .play-btn { height: 76px; font-size: 32px; } .chest-ico svg { width: 62px; height: 54px; }
 }
 
-/* ---------- full queue sheet ---------- */
-.queue-card { width: min(100%, 460px); }
-.q-grid { list-style: none; margin: 0; padding: 4px 2px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; text-align: center; }
-.q-item { position: relative; display: grid; justify-items: center; gap: 4px; padding: 20px 4px 10px; border-radius: 16px;
-  background: linear-gradient(180deg, #FFFFFF, #DCEBFF); border: 2.5px solid var(--line); box-shadow: inset 0 2px 0 #fff, inset 0 -4px 0 #B5D2F2, 0 3px 0 var(--line); }
-.q-item.now { background: linear-gradient(180deg, #FFF8E6, #FFDFA0); box-shadow: inset 0 2px 0 #fff, inset 0 -4px 0 #F5C060, 0 3px 0 var(--line), 0 0 0 3px rgba(255, 150, 60, .45); }
-.q-n { position: absolute; top: 6px; left: 8px; font: 400 10px/1 var(--f-display); text-transform: uppercase; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.q-item.now .q-n { color: #E0560F; letter-spacing: .06em; }
-.q-name { font-weight: 700; font-size: 12.5px; line-height: 1.15; color: var(--ink); }
-.q-size { font: 500 10px/1 var(--f-mono); color: var(--ink-2); }
-.q-item .axis-badge { top: 26px; left: 6px; }
-
 /* ---------- ghost hand ---------- */
 .tut { position: absolute; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
 .tut-trail { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -509,7 +435,6 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 .tut-no.on { opacity: 1; transform: scale(1); }
 
 @media (max-height: 700px) {
-  .tray { height: 64px; width: 70px; } .tray.head { height: 78px; width: 94px; } .belt { min-height: 96px; padding-top: 13px; }
   .booster { width: 88px; height: 68px; border-radius: 20px; } .booster .orb { height: 32px; } .booster .orb svg { width: 28px; height: 28px; }
   .boosters { gap: 12px; } #hudBottom .hud-inner { gap: 13px; }
   .stamp { display: none; }
@@ -519,7 +444,7 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .res-rays, .res-tap, .lv.cur, .chest.ready .chest-ico svg, .gap-chip.zero { animation: none; }
-  .fill-bar { animation: none; } .booster.armed { animation: none; } .card { animation: none; } .tray.enter, .belt.roll { animation: none; } #tutPath { animation: none; }
+  .fill-bar { animation: none; } .booster.armed { animation: none; } .card { animation: none; } #tutPath { animation: none; }
 }
 
 /* ---------- Fit in Box: Sade Üst Bar, Zorluk Rozetleri ve Görsel Rehber ---------- */
@@ -580,7 +505,6 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 }
 
 .lv.hard { --g1: #FFE0C2; --g2: #FF944D; --lipc: #CC520E; color: #18213D; }
-.tray:not(.head) .tray-lbl { display: none; }
 
 /* ==========================================================================
    LEAN POLISHED HYBRID-CASUAL UI (Color Block Jam / Bus Mania Style)
@@ -699,54 +623,9 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   background: rgba(15, 10, 38, .88); border: 2px solid rgba(255, 216, 74, .75);
 }
 
-/* ---------- Bottom HUD: Clean Slot Dock (Screenshots 2 & 3) + Green Squircles (Screenshot 1) ---------- */
+/* ---------- Bottom HUD: the three green booster squircles (the items wait on the conveyors around the suitcase) ---------- */
 #hudBottom { padding-block: 0 12px; }
 #hudBottom .lean-bottom { display: grid; gap: 11px; justify-items: center; }
-
-.dock-bar {
-  width: 100%; max-width: 430px; display: flex; align-items: center; gap: 6px;
-  padding: 5px 7px; border-radius: 16px;
-  background: rgba(22, 17, 54, .82);
-  border: 2.5px solid rgba(205, 198, 252, .52);
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .58), 0 6px 18px rgba(0, 0, 0, .42);
-}
-.dock-bar .belt {
-  flex: 1 1 auto; min-height: 62px; padding: 3px 2px; border-radius: 11px; gap: 0;
-  background: none; box-shadow: none; align-items: center;
-}
-.dock-bar .tray {
-  width: 62px; height: 56px; padding: 0; border-radius: 0; border: 0;
-  border-right: 2px solid rgba(205, 198, 252, .24);
-  background: transparent; box-shadow: none;
-}
-.dock-bar .tray:last-child { border-right: 0; }
-.dock-bar .tray.head {
-  width: 68px; height: 58px; border-radius: 11px;
-  border: 2px solid #FFD84A;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 216, 74, .12));
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), 0 0 14px rgba(255, 210, 70, .35);
-  margin-right: 4px;
-}
-.dock-bar .tray.head::before { display: none; }
-.dock-bar .tray.head.selected {
-  transform: translateY(-3px); border-color: #5FF548;
-  box-shadow: 0 0 0 2px #20C424, 0 0 18px rgba(95, 245, 72, .65);
-}
-.dock-bar .tray.far { width: 54px; height: 52px; background: transparent; box-shadow: none; border-radius: 0; }
-.dock-bar .tray-lbl, .dock-bar .tray-num { display: none !important; }
-.dock-bar .tray:not(.head) .fp { opacity: .75; transform: scale(.85); transform-origin: top right; }
-.dock-bar .fp rect { fill: #FFFFFF; }
-.dock-bar .fp rect.soft { fill: rgba(255, 216, 74, .45); stroke: #FFE08A; }
-
-.dock-more {
-  flex: 0 0 auto; display: grid; place-items: center; align-content: center; gap: 1px;
-  width: 44px; height: 50px; border-radius: 11px; cursor: pointer;
-  background: rgba(255, 255, 255, .08); border: 1.8px solid rgba(205, 198, 252, .32);
-  color: #D8D2FF; padding: 0;
-}
-.dock-more:disabled { opacity: .35; cursor: default; }
-.dock-more-lbl { font: 700 8.5px/1 var(--f-ui); letter-spacing: .04em; color: #A89FE0; }
-.dock-more b { font: 400 14px/1.1 var(--f-display); color: #FFFFFF; font-variant-numeric: tabular-nums; }
 
 /* ---------- Boosters: 3 Glossy Green Squircles + Bottom-Right Red Badges (Screenshot 1) ---------- */
 .boosters { gap: 22px; }
@@ -800,15 +679,12 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) { .guide-banner, .guide-banner.pulse, .guide-banner .guide-dot { animation: none; transition: none; } }
 
 @media (max-height: 700px) {
-  .dock-bar .belt { min-height: 54px; }
-  .dock-bar .tray { width: 56px; height: 50px; }
-  .dock-bar .tray.head { width: 62px; height: 52px; }
   .booster { width: 60px; height: 60px; border-radius: 17px; }
   .booster .orb, .booster .orb svg { width: 38px; height: 38px; }
 }
 
 /* ==========================================================================
-   v4 — mesaj satırı, uyarı boyutları, dik ikonlar, kaydırılabilir dock, zorluk butonu
+   v4 — mesaj satırı, uyarı boyutları, zorluk butonu
    ========================================================================== */
 /* ---------- Tek mesaj satırı: sabit yükseklik, en fazla 2 satır ---------- */
 #hudTop .guide-banner {
@@ -846,25 +722,6 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 /* ---------- HUD rozet yazıları ---------- */
 .level-pill .tier-badge { font-size: 9.5px; }
 .center-status-pill .gap-chip.zero b { font-size: 10.5px; letter-spacing: .03em; }
-
-/* ---------- Dik eşya = dik ikon (görsel döner, gölge dönmez) ---------- */
-.ico.vert { filter: drop-shadow(0 3px 2px rgba(24, 33, 61, .3)); }
-.ico.vert img { filter: none; transform: rotate(-45deg) scale(1.08); }
-.ico.vert.it-joker img { filter: sepia(1) saturate(2.6) hue-rotate(-14deg) brightness(1.06); }
-.dock-bar .ico.vert { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
-
-/* ---------- Dock: kaydırarak sıradakileri gör, "SIRADA" yuvası sabit ---------- */
-.dock-bar .belt { overflow-x: auto; cursor: grab; scroll-padding-inline: 76px 4px; }
-.dock-bar .belt.grabbing { cursor: grabbing; }
-.dock-bar .belt.grabbing .tray { pointer-events: none; }
-.dock-bar .belt.fade-l { -webkit-mask-image: none; mask-image: none; }
-.dock-bar .belt.fade-l.fade-r, .dock-bar .belt.fade-r {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); }
-.dock-bar .tray.head { position: sticky; left: 0; z-index: 3; cursor: grab;
-  background: linear-gradient(180deg, #4A3C8E, #2D2363);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), 0 0 14px rgba(255, 210, 70, .35), 0 0 0 7px #1A143E; }
-.dock-bar .tray.head.selected { box-shadow: 0 0 0 2px #20C424, 0 0 18px rgba(95, 245, 72, .65), 0 0 0 7px #1A143E; }
-.dock-bar .tray:not(.head) { scroll-snap-align: start; }
 
 /* ---------- Ana sayfa: zor / süper zor bölüm butonu ---------- */
 .play-btn .pb-ico { margin-right: 10px; font-size: .78em; -webkit-text-stroke: 0; text-shadow: 0 3px 0 rgba(0, 0, 0, .35); vertical-align: 3px; }
@@ -1118,14 +975,6 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
 
   <footer id="hudBottom" class="hud">
     <div class="hud-inner lean-bottom">
-      <div class="dock-bar">
-        <div class="belt-head" hidden><span id="hint"></span></div>
-        <div class="belt" id="belt"></div>
-        <button class="dock-more" id="btnQueue" type="button" aria-label="Kuyruğun tamamını göster">
-          <span class="dock-more-lbl">TÜMÜ</span>
-          <b id="qCount">0</b>
-        </button>
-      </div>
       <div class="boosters">
         <button class="booster" id="bUndo" type="button" style="--b:#39E035;--bd:#118516" aria-label="Geri al">
           <span class="orb"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="boost-svg q7-undo"> <g transform="translate(0 2)"> <path d="M33 16A15 15 0 1 1 18.5 33.5" fill="none" stroke="#3A4542" stroke-width="12.5" stroke-linecap="round" opacity=".35" transform="translate(0 2.4)"/> <path d="M33 16A15 15 0 1 1 18.5 33.5" fill="none" stroke="url(#q7Arrow)" stroke-width="10" stroke-linecap="round"/> <path d="M36.5 5.5v21L19.5 16z" fill="url(#q7Arrow)" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/> <path d="M38 22.5A12 12 0 0 1 44 33" fill="none" stroke="#C9D2DA" stroke-width="2.4" stroke-linecap="round" opacity=".55"/> </g> </svg></span>
@@ -1171,8 +1020,8 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   <div class="overlay" id="failOv" hidden>
     <div class="card fail" role="dialog" aria-labelledby="failTitle">
       <h2 id="failTitle">Out of Space!</h2>
-      <div class="sub">KAPILAR TIKANDI</div>
-      <p id="failText">Sıradaki eşya hiçbir kapıdan giremiyor ve içeride kıpırdayabilen blok kalmadı.</p>
+      <div class="sub">YER KALMADI</div>
+      <p id="failText">Bantların önündeki eşyaların hiçbiri bavula sığmıyor ve içeride kıpırdayabilen eşya kalmadı.</p>
       <button class="btn ad" id="fAd" type="button" hidden></button>
       <button class="btn primary" id="fUndo" type="button">Son hamleyi geri al</button>
       <button class="btn" id="fRestart" type="button">Bölümü baştan başlat</button>
@@ -1183,26 +1032,17 @@ button:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 4px; }
   <div class="overlay" id="helpOv" hidden>
     <div class="card help" role="dialog" aria-labelledby="helpTitle">
       <h2 id="helpTitle">Fit in Box</h2>
-      <p class="goal">Kuyruktaki eşyaları kapılardan kutuya gönder ve sığdır! Kuyruk bitince kutu kapanır.</p>
+      <p class="goal">Bantlardaki eşyaları bavula sürükle ve sığdır! Bütün bantlar boşalınca bavul kapanır.</p>
       <div class="help-items" id="helpItems" aria-hidden="true"></div>
       <ol>
-        <li><span><b>Kapıya dokun</b> ya da sıradaki tepsiyi kapıya sürükle. Eşya içeri girer ve bir şeye çarpana kadar kayar.</span></li>
-        <li><span>İçerideki eşyaları <b>tutup boş yöne kaydır</b>. ↔ ↕ oklu eşyalar sadece o eksende kayar ve o eksendeki kapılardan girer.</span></li>
-        <li><span><b>Boşluk hakkı</b> kaç karenin boş kalabileceğini gösterir. Boşlukları kapı ağzına ya da dağınık bırakırsan büyük eşyalar sığmaz. <b>ZERO GAP</b> bavullarında hiç boşluk yok.</span></li>
+        <li><span><b>Bandın önündeki eşyayı tut</b> ve bavulun üstüne sürükle. Yeşil kareler eşyanın oturacağı yer, kırmızı kareler sığmadığı yer. Bırakınca eşya yerine oturur, bant sıradakini öne getirir. Bandın üstündeki sayı orada kaç eşya kaldığını gösterir.</span></li>
+        <li><span>İçerideki eşyaları <b>tutup boş yöne kaydır</b>. ↔ ↕ oklu eşyalar sadece o eksende kayar.</span></li>
+        <li><span><b>Boşluk hakkı</b> kaç karenin boş kalabileceğini gösterir; bütün bantlardaki eşyalar hesaba katılır. Boşlukları dağınık bırakırsan büyük eşyalar sığmaz. <b>ZERO GAP</b> bavullarında hiç boşluk yok.</span></li>
         <li><span><b>Kemerli plaj havlusunu</b> duvara ya da sert bir eşyaya doğru itmeye devam et: 1×3'ten 1×2'ye büzüşür.</span></li>
-        <li><span><b>Takı kutusu</b> hiç kıpırdamayacak şekilde yerine oturunca sırası gelen şeffaf kapağı üstüne tak.</span></li>
+        <li><span><b>Takı kutusu</b> hiç kıpırdamayacak şekilde yerine oturunca şeffaf kapağını banttan kutunun üstüne sürükle.</span></li>
       </ol>
       <button class="btn primary" id="btnStart" type="button">Bavulu açalım</button>
       <button class="btn ghost" id="btnTips" type="button">El ipuçlarını yeniden göster</button>
-    </div>
-  </div>
-
-  <div class="overlay" id="queueOv" hidden>
-    <div class="card queue-card" role="dialog" aria-labelledby="queueTitle">
-      <h2 id="queueTitle">Kuyruk sırası</h2>
-      <p id="queueSub"></p>
-      <ol class="q-grid" id="queueGrid"></ol>
-      <button class="btn primary" id="queueClose" type="button">Tamam</button>
     </div>
   </div>
 

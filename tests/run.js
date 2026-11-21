@@ -426,6 +426,65 @@ async function runEngine(engine) {
     check('hafif vuruşlar arası ≥ 40 ms', gap === Infinity || gap >= 39, gap);
   }
 
+  section('[5b] Bantlar: bavulun dışındaki konveyörler, sürükle ve bırak');
+  await playReady(p);
+  s = await p.evaluate(() => {
+    const G = __pj.G, lv = G.level, sides = __pj.E.SIDES.filter(x => lv.gates.some(g => g.side === x));
+    const order = new Map(lv.queue.map((q, i) => [q.id, i])), all = __pj.beltItems();
+    return { sides, belts: G.belts.map(b => b.side), total: all.length, queue: lv.queue.length, conv: __pj.conveyors(),
+      inOrder: G.belts.every(b => b.items.every((it, i) => i === 0 || order.get(b.items[i - 1].id) < order.get(it.id))),
+      dock: !!document.querySelector('#belt, #btnQueue, .dock-bar, #queueOv'),
+      gap: document.getElementById('gapChip').textContent, budget: Math.max(0, __pj.E.gapBudget(G.st, all)) };
+  });
+  check('kapısı olan her kenarda bir bant var', s.sides.join() === s.belts.join() && s.belts.length >= 3, s);
+  check('kuyruğun tamamı bantlara dağıtıldı, her bant kuyruğun sırasını koruyor', s.total === s.queue && s.inOrder, s);
+  check('her bandın rozeti kalan eşya sayısını, önünde de sıradaki eşyayı gösteriyor', s.conv.every(c => c.badge === c.count && c.shown === c.front), s.conv);
+  check('alttaki kuyruk şeridi ve kuyruk listesi kalktı', !s.dock, s);
+  check('Boşluk sayacı bütün bantlardaki eşyaları sayıyor', s.gap.includes(String(s.budget)), s);
+  const bd = await p.evaluate(() => {
+    const G = __pj.G, E = __pj.E, g = E.occ(G.st);
+    for (const b of G.belts) {
+      const it = b.items[0]; if (!it || it.type === 'cap') continue;
+      for (let y = 0; y + it.h <= G.st.H; y++) for (let x = 0; x + it.w <= G.st.W; x++) if (E.rectFree(G.st, g, x, y, it.w, it.h))
+        return { side: b.side, id: it.id, count: b.items.length, next: b.items[1] ? b.items[1].id : null, x, y, moves: G.moves,
+          from: __pj.slotScreen(b.side), to: __pj.screenOf(x + it.w / 2, y + it.h / 2, 0.82) };
+    }
+    return null;
+  });
+  check('bir bandın önündeki eşya için boş yer var', !!bd, bd);
+  const mouseDrag = async (from, to, steps) => {
+    await p.mouse.move(from.x, from.y); await p.mouse.down();
+    for (let i = 1; i <= steps; i++) { await p.mouse.move(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps); await sleep(10); }
+  };
+  if (bd) {
+    await mouseDrag(bd.from, bd.to, 20);
+    s = await p.evaluate(() => ({ grabbing: document.getElementById('gl').classList.contains('grabbing') }));
+    check('sürüklerken eşya bandından kalktı', s.grabbing, s);
+    await p.mouse.up(); await playReady(p); await sleep(500);
+    s = await p.evaluate(a => {
+      const G = __pj.G, b = __pj.E.blockById(G.st, a.id), belt = G.belts.find(x => x.side === a.side), c = __pj.conveyors().find(x => x.side === a.side);
+      return { at: b && [b.x, b.y], count: belt.items.length, front: belt.items[0] ? belt.items[0].id : null, badge: c.badge, shown: c.shown, moves: G.moves };
+    }, bd);
+    check('bırakınca eşya gösterilen karelere oturdu', !!s.at && s.at[0] === bd.x && s.at[1] === bd.y && s.moves === bd.moves + 1, { bd, s });
+    check('bant bir eşya ilerledi, rozet azaldı', s.count === bd.count - 1 && s.badge === s.count && s.front === bd.next && s.shown === bd.next, { bd, s });
+    /* released over nothing: the item springs back onto its belt, no move is made */
+    const back = await p.evaluate(a => ({ from: __pj.slotScreen(a.side), moves: __pj.G.moves, front: __pj.G.belts.find(x => x.side === a.side).items[0] }), bd);
+    if (back.front) {
+      await mouseDrag(back.from, { x: 24, y: 250 }, 14); await p.mouse.up(); await sleep(600);   // the empty corner above the suitcase
+      s = await p.evaluate(a => ({ moves: __pj.G.moves, front: __pj.G.belts.find(x => x.side === a.side).items[0].id, conv: __pj.conveyors().find(x => x.side === a.side) }), bd);
+      check('boşluğa bırakılan eşya bandına geri döndü, hamle sayılmadı', s.moves === back.moves && s.front === back.front.id && s.conv.shown === s.front, { back, s });
+    }
+    await p.tap('#bUndo'); await sleep(900);
+    s = await p.evaluate(a => {
+      const G = __pj.G, belt = G.belts.find(x => x.side === a.side), c = __pj.conveyors().find(x => x.side === a.side);
+      return { on: !!__pj.E.blockById(G.st, a.id), count: belt.items.length, front: belt.items[0].id, shown: c.shown, badge: c.badge };
+    }, bd);
+    check('Geri Al eşyayı kendi bandının önüne geri koydu', !s.on && s.count === bd.count && s.front === bd.id && s.shown === bd.id && s.badge === bd.count, { bd, s });
+  }
+  s = await p.evaluate(() => { __pj.resetTuts(); const plan = __pj.planTut('drop'); return { plan: plan && { type: plan.type, side: plan.side }, help: document.getElementById('helpOv').textContent }; });
+  check('1. bölümün el ipucu banttan sürüklemeyi gösteriyor', !!s.plan && s.plan.type === 'drop' && !!s.plan.side, s.plan);
+  check('Nasıl Oynanır kapıları değil bantları anlatıyor', /bant/i.test(s.help) && !/kapı/i.test(s.help), s.help.slice(0, 200));
+
   section('[6] Arka plan ve geri dönüş');
   await p.evaluate(() => window.__native.fire('appStateChange', { isActive: false }));
   await sleep(250);
@@ -543,6 +602,18 @@ async function runEngine(engine) {
   note(`36. bölüm: ${calls.length} çağrı, WARNING=${calls.filter(k => k === 'notification:WARNING').length}`);
   check('36. bölüm (havlu) bitti, tam 1 SUCCESS', calls.filter(k => k === 'notification:SUCCESS').length === 1, calls);
   await clean(p); await ctx.close();
+  /* jewelry boxes: their lids wait on the belts too and are dropped onto the seated box */
+  ctx = await newContext();
+  p = await launch(ctx, { seed: { 'pj-seen-help': '1' } });
+  await p.evaluate(() => { __pj.enterPlay(60); });
+  await playReady(p);
+  s = await p.evaluate(() => ({ lids: __pj.beltItems().filter(it => it.type === 'cap').length }));
+  check('61. bölümde şeffaf kapak bantlarda bekliyor', s.lids >= 1, s);
+  await p.evaluate(() => { __pj.autoplay(8); });
+  await p.waitForFunction(() => __pj.G.screen === 'result', null, { timeout: 180000 });
+  s = await p.evaluate(() => ({ left: __pj.beltItems().length, capped: __pj.G.st.blocks.filter(b => b.base).every(b => b.capped) }));
+  check('61. bölüm bantlardan oynanarak bitti: bantlar boş, takı kutuları kapaklı', s.left === 0 && s.capped, s);
+  await clean(p); await ctx.close();
 
   section('[11] Ekran boyları: taşma ve esneme');
   for (const [name, vp] of Object.entries(PHONES)) {
@@ -554,6 +625,17 @@ async function runEngine(engine) {
     await p.evaluate(() => { __pj.enterPlay(6); }); await sleep(900);
     s = await fits(p, ['#btnPause', '#bUndo', '#bVac', '#bShake']);
     check(`${vp.width}×${vp.height} bölüm ekranı sığıyor`, !s.over && s.off.length === 0, s);
+    s = await p.evaluate(() => {
+      const top = document.getElementById('hudTop').getBoundingClientRect().bottom, bot = document.getElementById('hudBottom').getBoundingClientRect().top;
+      const G = __pj.G, W = innerWidth, pts = [];
+      for (const b of G.belts) {   // the far corners of every conveyor housing, badge included
+        const o = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] }[b.side], far = 0.34 + 0.14 + (o[0] ? 1.28 : 1.64);
+        const cx = G.st.W / 2 + (o[0] ? o[0] * (G.st.W / 2 + far) : 0), cy = G.st.H / 2 + (o[1] ? o[1] * (G.st.H / 2 + far) : 0);
+        for (const k of [-1.7, 1.7]) pts.push(__pj.screenOf(cx + (o[0] ? 0 : k), cy + (o[1] ? 0 : k), 0.1));
+      }
+      return { top, bot, W, out: pts.filter(q => q.x < 0 || q.x > W || q.y < top || q.y > bot).map(q => [Math.round(q.x), Math.round(q.y)]) };
+    });
+    check(`${vp.width}×${vp.height} bantlar ekranda, üst ve alt şeritlerle çakışmıyor`, s.out.length === 0, s);
     await p.screenshot({ path: path.join(out, `bolum-${name}.png`) });
     await p.evaluate(() => { window.scrollTo(0, 400); document.documentElement.scrollTop = 400; document.body.scrollTop = 400; }); await sleep(60);
     s = await p.evaluate(() => ({ y: scrollY, h: document.documentElement.scrollTop, b: document.body.scrollTop }));
@@ -991,7 +1073,7 @@ async function runEngine(engine) {
     await p.tap('#bVac'); await sleep(250);
     check('Vakum hazır moda geçti, henüz bir şey harcanmadı', (await eco(p)).mode === 'vacuum' && (await eco(p)).boost.vac === a.boost.vac);
     await p.mouse.click(target.at.x, target.at.y); await sleep(350);
-    b2 = Object.assign(await eco(p), await p.evaluate(id => { const blk = __pj.E.blockById(__pj.G.st, id); return { cells: blk.w * blk.h, socks: __pj.G.queue.filter(q => q.type === 'sock').length }; }, target.id));
+    b2 = Object.assign(await eco(p), await p.evaluate(id => { const blk = __pj.E.blockById(__pj.G.st, id); return { cells: blk.w * blk.h, socks: __pj.beltItems().filter(q => q.type === 'sock').length }; }, target.id));
     check('Vakum: eşyaya dokununca tam 1 hak gitti, eşya küçüldü, joker geldi', b2.boost.vac === a.boost.vac - 1 && b2.cells < target.cells && b2.socks >= 1 && b2.moves === a.moves + 1 && b2.mode === 'idle', { a, b2 });
     await p.mouse.click(target.at.x, target.at.y); await sleep(300);
     check('aynı eşyaya tekrar dokunmak ikinci kez harcamıyor', (await eco(p)).boost.vac === b2.boost.vac && (await eco(p)).extras.vac === b2.extras.vac);

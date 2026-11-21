@@ -10,12 +10,15 @@ window.Native.ready(function () {
 
   /* ---------- look ---------- */
   const PALETTE = ['#FF4D5A', '#FF8A1F', '#FFC53D', '#5FCB43', '#14BFAE', '#2F7FF0', '#8B5CF6', '#FF5FA8'];
-  const GATE_COLORS = ['#F2BA45', '#22AFA3', '#EE5FA0', '#62B84C', '#3B7FE0', '#F0862E'];
   const SOCK_STRIPES = ['#FF4D5A', '#2F7FF0', '#5FCB43', '#FF8A1F', '#8B5CF6', '#14BFAE'];
   const GAP = 0.08, WALL_T = 0.34, WALL_H = 0.42;
-  const H_HARD = 0.56, H_SOCK = 0.46, H_CAP = 0.17;
+  const H_HARD = 0.56;
   const OUT = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
-  const CHEV_ROT = { left: 0, right: Math.PI, top: -Math.PI / 2, bottom: Math.PI / 2 };
+  const SIDE_NAME = { top: 'üst', right: 'sağ', bottom: 'alt', left: 'sol' };
+  /* conveyors outside the walls (root units): gap to the wall, longest housing, belt surface height, height a dragged
+     item floats at. Portrait phones run out of width first, so the left and right housings are shallower. */
+  const CONV = { gap: 0.14, maxLen: 3.4, top: 0.06, hover: 0.62 };
+  const convDims = side => (side === 'left' || side === 'right' ? { D: 1.18, bd: 0.8, over: 0.1 } : { D: 1.46, bd: 1.0, over: 0.18 });
   const BOOSTERS = { undo: 5, vac: 2, shake: 2 };
 
   const ITEM_NAME = { perfume: 'parfüm', passport: 'pasaport', console: 'konsol', towel: 'havlu', kit: 'ilk yardım', jewelry: 'takı kutusu', organizer: 'organizer', lid: 'şeffaf kapak', joker: 'joker', divider: 'sabit bölme' };
@@ -27,12 +30,16 @@ window.Native.ready(function () {
   const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
 
   /* ---------- state ---------- */
+  /* belts: one conveyor per wall that has a gate in the level data, [{ side, items }] in E.SIDES order.
+     Only the front item of a belt can be taken. */
   const G = {
-    idx: 0, level: null, st: null, queue: [], undo: [], boost: Object.assign({}, BOOSTERS),
-    moves: 0, boostersUsed: 0, powerUsed: 0, t0: null, screen: 'home', nextId: 5000, mode: 'idle', selected: false, busy: 0, won: false, failOpen: false,
+    idx: 0, level: null, st: null, belts: [], undo: [], boost: Object.assign({}, BOOSTERS),
+    moves: 0, boostersUsed: 0, powerUsed: 0, t0: null, screen: 'home', nextId: 5000, mode: 'idle', busy: 0, won: false, failOpen: false,
     adUndo: false   // this level's one ad-paid undo has been used
   };
-  window.__pj = { G, E };
+  const beltOf = side => G.belts.find(b => b.side === side) || null;
+  const beltItems = () => G.belts.reduce((all, b) => all.concat(b.items), []);
+  window.__pj = { G, E, beltItems };
 
   /* ======================================================================
      AUDIO — synthesized ASMR (no samples to fetch)
@@ -417,21 +424,22 @@ window.Native.ready(function () {
       c.fillStyle = '#FFFFFF'; star(w * 0.2, h * 0.22, 14); star(w * 0.8, h * 0.78, 11); c.fillStyle = '#FFF2C2'; star(w * 0.8, h * 0.2, 8);
     });
   }
-  const chevBase = canvasTex(128, 192, (c, w, h) => {
-    c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 22; c.strokeStyle = '#ffffff';
-    c.beginPath(); c.moveTo(w / 2 - 22, 38); c.lineTo(w / 2 + 24, h / 2); c.lineTo(w / 2 - 22, h - 38); c.stroke();
+  /* one rib of the purple conveyor belt; the texture repeats along the belt and scrolls when it rolls */
+  const ribBase = canvasTex(64, 64, (c, w, h) => {
+    vshade(c, w, h, '#7B5CE6', '#5A3FC4');
+    c.fillStyle = 'rgba(28, 12, 84, .55)'; c.fillRect(0, h * 0.74, w, h * 0.26);
+    c.fillStyle = 'rgba(255, 255, 255, .22)'; c.fillRect(0, h * 0.06, w, h * 0.1);
+  });
+  /* drop preview cell: tinted green (fits) or red (blocked) through the material colour */
+  const cellTex = canvasTex(96, 96, (c, w, h) => {
+    rr(c, 7, 7, w - 14, h - 14, 16); c.fillStyle = 'rgba(255,255,255,0.55)'; c.fill();
+    c.lineWidth = 7; c.strokeStyle = '#FFFFFF'; c.stroke();
   });
   const puffTex = canvasTex(64, 64, (c, w, h) => {
     const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   });
-  function markTex(pw, ph) {
-    return cachedTex(['mark', pw, ph].join('|'), pw * 96, ph * 96, (c, w, h) => {
-      c.setLineDash([16, 12]); c.lineWidth = 8; c.strokeStyle = '#ffffff'; rr(c, 8, 8, w - 16, h - 16, 18); c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fill();
-    });
-  }
   function floorTex(W, H) {
     const S = 96;
     return canvasTex(W * S, H * S, (c, w, h) => {
@@ -470,7 +478,6 @@ window.Native.ready(function () {
     hit: new THREE.MeshBasicMaterial({ visible: false }),
     rubber: new THREE.MeshStandardMaterial({ color: lin('#232838'), roughness: 0.6 }),
     lidGlass: new THREE.MeshPhysicalMaterial({ color: lin('#D6F1FF'), roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.4, depthWrite: false, envMapIntensity: 1.3 }),
-    ghost: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false }),
     /* travel items (colours from the item art) */
     perfumeCore: new THREE.MeshPhysicalMaterial({ color: lin('#FF72C2'), roughness: 0.18, clearcoat: 0.6, envMapIntensity: 0.6, emissive: lin('#5A0B33'), emissiveIntensity: 0.3 }),
     perfumeGlass: new THREE.MeshPhysicalMaterial({ color: lin('#F0399E'), roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.55, depthWrite: false, envMapIntensity: 1.4 }),
@@ -505,8 +512,7 @@ window.Native.ready(function () {
   /* ======================================================================
      WORLD BUILDERS
      ====================================================================== */
-  let suit = null, floorMesh = null, emptyOverlay = null, emptyCanvas = null, halo = null;
-  const gateViews = [], gateHits = [];
+  let suit = null, floorMesh = null, halo = null;
   const meshes = new Map();
 
   const W = () => G.st.W, Hh = () => G.st.H;
@@ -522,7 +528,7 @@ window.Native.ready(function () {
 
   function buildSuitcase() {
     if (suit) root.remove(suit);
-    gateViews.length = 0; gateHits.length = 0;
+    clearConveyors();
     suit = new THREE.Group(); root.add(suit);
     const w = G.st.W, h = G.st.H, T = WALL_T;
 
@@ -532,60 +538,155 @@ window.Native.ready(function () {
     floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: floorTex(w, h), roughness: 0.92, envMapIntensity: 0.2 }));
     floorMesh.rotation.x = -Math.PI / 2; floorMesh.receiveShadow = true; suit.add(floorMesh);
 
-    emptyCanvas = document.createElement('canvas'); emptyCanvas.width = w * 64; emptyCanvas.height = h * 64;
-    const et = new THREE.CanvasTexture(emptyCanvas); et.encoding = THREE.sRGBEncoding;
-    emptyOverlay = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: et, transparent: true, depthWrite: false, opacity: 0.6 }));
-    emptyOverlay.rotation.x = -Math.PI / 2; emptyOverlay.position.y = 0.012; emptyOverlay.visible = false; suit.add(emptyOverlay);
-
+    /* items no longer come in through the walls, so every wall is closed */
     for (const side of E.SIDES) {
-      const ax = E.sideAxis(side), L = ax === 'x' ? h : w, out = OUT[side];
-      const spans = G.st.gates.filter(g => g.side === side).map(g => [g.start, g.start + g.len]).sort((a, b) => a[0] - b[0]);
-      let cur = 0; const segs = [];
-      for (const [a, b] of spans) { if (a > cur) segs.push([cur, a]); cur = Math.max(cur, b); }
-      if (cur < L) segs.push([cur, L]);
-      for (const [a, b] of segs) {
-        const len = b - a, c = sideCenter(side, (a + b) / 2);
-        const m = new THREE.Mesh(roundedBox(ax === 'x' ? T : len, WALL_H, ax === 'x' ? len : T, 0.08, 2), M.wall);
-        m.position.set(c.x + out[0] * T / 2, 0, c.z + out[1] * T / 2); m.castShadow = true; m.receiveShadow = true; suit.add(m);
-      }
+      const ax = E.sideAxis(side), L = ax === 'x' ? h : w, out = OUT[side], c = sideCenter(side, L / 2);
+      const m = new THREE.Mesh(roundedBox(ax === 'x' ? T : L, WALL_H, ax === 'x' ? L : T, 0.08, 2), M.wall);
+      m.position.set(c.x + out[0] * T / 2, 0, c.z + out[1] * T / 2); m.castShadow = true; m.receiveShadow = true; suit.add(m);
     }
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const m = new THREE.Mesh(roundedBox(T + 0.14, WALL_H + 0.08, T + 0.14, 0.14, 2), M.corner);
       m.position.set(sx * (w / 2 + T / 2), 0, sz * (h / 2 + T / 2)); m.castShadow = true; suit.add(m);
     }
-
-    G.st.gates.forEach((gate, gi) => {
-      const col = GATE_COLORS[gi % GATE_COLORS.length], ax = E.sideAxis(gate.side), out = OUT[gate.side];
-      const mat = new THREE.MeshPhysicalMaterial({ color: lin(col), roughness: 0.34, clearcoat: 0.5, envMapIntensity: 0.4, emissive: lin(col), emissiveIntensity: 0 });
-      const c = sideCenter(gate.side, gate.start + gate.len / 2), depth = T + 0.62, across = gate.len - 0.08;
-      const mod = new THREE.Mesh(roundedBox(ax === 'x' ? depth : across, 0.66, ax === 'x' ? across : depth, 0.1, 2), mat);
-      mod.position.set(c.x + out[0] * depth / 2, -0.61, c.z + out[1] * depth / 2); mod.castShadow = true; mod.receiveShadow = true; suit.add(mod);
-
-      const tex = chevBase.clone(); tex.needsUpdate = true; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, gate.len);
-      const chevMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.9 });
-      const chev = new THREE.Mesh(new THREE.PlaneGeometry(0.52, Math.max(0.5, gate.len - 0.3)), chevMat);
-      chev.rotation.set(-Math.PI / 2, 0, CHEV_ROT[gate.side]);
-      chev.position.set(c.x + out[0] * (T + 0.33), 0.058, c.z + out[1] * (T + 0.33)); suit.add(chev);
-
-      const L = ax === 'x' ? h : w;
-      for (const [bnd, sgn] of [[gate.start, -1], [gate.start + gate.len, 1]]) {
-        if (bnd <= 0 || bnd >= L) continue;
-        const pc = sideCenter(gate.side, bnd + sgn * T / 2);
-        const post = new THREE.Mesh(roundedBox(T * 0.9, WALL_H + 0.16, T * 0.9, 0.1, 2), mat);
-        post.position.set(pc.x + out[0] * T / 2, 0, pc.z + out[1] * T / 2); post.castShadow = true; suit.add(post);
-      }
-      const hd = T + 1.5, inset = 0.5;
-      const hit = new THREE.Mesh(new THREE.PlaneGeometry(ax === 'x' ? hd + inset : gate.len + 0.24, ax === 'x' ? gate.len + 0.24 : hd + inset), M.hit);
-      hit.rotation.x = -Math.PI / 2; hit.position.set(c.x + out[0] * (hd - inset) / 2, 0.15, c.z + out[1] * (hd - inset) / 2);
-      hit.userData.gate = gi; suit.add(hit); gateHits.push(hit);
-      gateViews.push({ gi, mat, chevMat, tex, valid: false, flash: 0 });
-    });
+    for (const b of G.belts) buildConveyor(b.side);
 
     halo = new THREE.Mesh(planeGeo(1, 1), new THREE.MeshBasicMaterial({ color: lin('#FFE08A'), transparent: true, opacity: 0.5, depthWrite: false }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = 0.01; halo.visible = false; suit.add(halo);
 
-    const half = Math.max(w, h) / 2 + 3;
+    const half = Math.max(w, h) / 2 + 4.5;
     const sc = sun.shadow.camera; sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 40; sc.updateProjectionMatrix();
+  }
+
+  /* ======================================================================
+     CONVEYORS — a cream and gold dispenser outside each wall. The housing is
+     modelled for the bottom wall (belt along x, outward = +z) and turned to
+     its side; the badge and the waiting item stay unturned, so numbers read
+     upright and items keep the orientation they will have in the suitcase.
+     ====================================================================== */
+  const convViews = new Map(), convHits = [];
+  const CONV_TURN = { bottom: 0, right: Math.PI / 2, top: Math.PI, left: -Math.PI / 2 };
+  const convMat = {
+    cream: new THREE.MeshPhysicalMaterial({ color: lin('#F6E4BF'), roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.16, envMapIntensity: 0.55 }),
+    badge: new THREE.MeshPhysicalMaterial({ color: lin('#2F6BEA'), roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1, envMapIntensity: 0.6 })
+  };
+  const DIM = { cream: lin('#8E8AA3'), badge: lin('#5A6286'), belt: lin('#6E6A86') };
+  function clearConveyors() {
+    for (const v of convViews.values()) if (v.front) { gsap.killTweensOf(v.front.group.position); gsap.killTweensOf(v.front.group.scale); root.remove(v.front.group); }
+    convViews.clear(); convHits.length = 0;
+  }
+  /* world placement along one side: a point `out` units past the wall's outer face, `along` from the side's middle */
+  function convPoint(side, out, along, y) {
+    const o = OUT[side], half = (E.sideAxis(side) === 'x' ? G.st.W : G.st.H) / 2 + WALL_T + out;
+    return new THREE.Vector3(o[0] * half + (o[0] ? 0 : along), y || 0, o[1] * half + (o[1] ? 0 : along));
+  }
+  function buildConveyor(side) {
+    const L = E.sideAxis(side) === 'x' ? G.st.H : G.st.W, len = Math.min(CONV.maxLen, L), { D, bd, over } = convDims(side);
+    const frame = new THREE.Group();
+    frame.position.copy(convPoint(side, CONV.gap + D / 2, 0)); frame.rotation.y = CONV_TURN[side];
+    suit.add(frame);
+    const cream = convMat.cream.clone(), badgeMat = convMat.badge.clone();
+    addMesh(frame, roundedBox(len + 0.12, 0.14, D + 0.12, 0.12, 2), M.gold, 0, -0.66, 0);                        // gold foot
+    addMesh(frame, roundedBox(len, 0.66, D, 0.16, 3), cream, 0, -0.6, 0);                                       // cream body
+    const bz = -D / 2 + 0.1 + bd / 2, blen = len - 0.36;                                                       // belt centre (wall side)
+    const tex = ribBase.clone(); tex.needsUpdate = true; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, bd / 0.17);
+    const beltMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, envMapIntensity: 0.25 });
+    const belt = new THREE.Mesh(planeGeo(blen, bd), beltMat);
+    belt.rotation.x = -Math.PI / 2; belt.position.set(0, CONV.top + 0.004, bz); belt.receiveShadow = true; frame.add(belt);
+    /* the belt runs toward the wall: gold rollers at both ends of its run, gold rails along its sides */
+    const roller = cached('roller|' + blen.toFixed(2), () => { const g = new THREE.CylinderGeometry(0.06, 0.06, blen + 0.04, 18); g.rotateZ(Math.PI / 2); return g; });
+    for (const z of [bz - bd / 2 - 0.03, bz + bd / 2 + 0.03]) addMesh(frame, roller, M.gold, 0, CONV.top + 0.01, z);
+    for (const x of [-1, 1]) addMesh(frame, roundedBox(0.09, 0.08, bd + 0.16, 0.035, 2), M.gold, x * (blen / 2 + 0.06), CONV.top - 0.005, bz);
+    const hit = new THREE.Mesh(planeGeo(len + 0.5, D + 0.6), M.hit);
+    hit.rotation.x = -Math.PI / 2; hit.position.set(0, 0.2, 0.1); hit.userData.side = side; frame.add(hit); convHits.push(hit);
+
+    /* blue count badge on the outer edge: a pill lying along the wall */
+    const vert = E.sideAxis(side) === 'x', thick = vert ? 0.42 : 0.48, bw = vert ? thick : 1.02, bh = vert ? 1.02 : thick;
+    const badge = new THREE.Group(); badge.position.copy(convPoint(side, CONV.gap + D + over - thick / 2, 0, CONV.top - 0.02)); suit.add(badge);
+    addMesh(badge, roundedBox(bw, 0.13, bh, 0.22, 3), badgeMat);
+    addMesh(badge, roundedBox(bw + 0.08, 0.06, bh + 0.08, 0.25, 2), cream, 0, -0.02, 0, false);
+    const cv = document.createElement('canvas'); cv.width = Math.round(bw * 128); cv.height = Math.round(bh * 128);
+    const ct = new THREE.CanvasTexture(cv); ct.encoding = THREE.sRGBEncoding; ct.anisotropy = 4;
+    const label = new THREE.Mesh(planeGeo(bw, bh), new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false }));
+    label.rotation.x = -Math.PI / 2; label.position.y = 0.135; label.renderOrder = 3; badge.add(label);
+
+    const slot = convPoint(side, CONV.gap + 0.1 + bd / 2, 0, CONV.top + 0.01);
+    convViews.set(side, { side, len, blen, D, bd, cream, badgeMat, beltMat, tex, cv, ct, slot, entry: convPoint(side, CONV.gap + 0.1 + bd + 0.3, 0, CONV.top + 0.01),
+      front: null, count: -1, phase: E.SIDES.indexOf(side) * 1.7 });
+  }
+  /* waiting items shrink to fit their belt: never larger than 0.62, so the count badge beside the belt stays in view */
+  function beltScale(item, side) {
+    const v = convViews.get(side), along = E.sideAxis(side) === 'y' ? item.w : item.h, across = E.sideAxis(side) === 'y' ? item.h : item.w;
+    return Math.min(0.62, ((v ? v.blen : 3) - 0.3) / along, ((v ? v.bd : 0.8) + 0.04) / across);
+  }
+  function itemGroup(item) {
+    if (item.type === 'cap') { const g = new THREE.Group(); g.add(buildLidGroup(item.w - GAP, item.h - GAP)); return g; }
+    return buildBlockGroup(itemBlock(Object.assign({}, item, { sock: item.type === 'sock' })));
+  }
+  function drawBadge(v, n) {
+    if (v.count === n) return;
+    v.count = n;
+    const c = v.cv.getContext('2d'), w = v.cv.width, h = v.cv.height, fs = Math.round(Math.min(w, h) * 0.66);
+    c.clearRect(0, 0, w, h);
+    c.font = `400 ${fs}px Bungee, "Fredoka", system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round'; c.lineWidth = fs * 0.2; c.strokeStyle = 'rgba(14, 26, 84, .85)';
+    c.strokeText(String(n), w / 2, h / 2 + fs * 0.04); c.fillStyle = n ? '#FFFFFF' : '#C9CCDA'; c.fillText(String(n), w / 2, h / 2 + fs * 0.04);
+    v.ct.needsUpdate = true;
+    const empty = n === 0;
+    v.cream.color.copy(empty ? DIM.cream : convMat.cream.color);
+    v.badgeMat.color.copy(empty ? DIM.badge : convMat.badge.color);
+    v.beltMat.color.set(empty ? DIM.belt : 0xffffff);
+  }
+  function redrawBadges() { for (const v of convViews.values()) { const n = v.count; v.count = -1; drawBadge(v, n); } }
+  /* brings a conveyor's look in line with its belt. mode: 'instant' | 'advance' (belt rolls, next item comes
+     in from the outer edge) | 'pop' (a new item appears at the front) | a root-local point the item flies back from */
+  function syncConveyor(side, mode) {
+    const v = convViews.get(side), belt = beltOf(side);
+    if (!v || !belt) return;
+    drawBadge(v, belt.items.length);
+    const it = belt.items[0] || null;
+    if (v.front && (!it || v.front.id !== it.id)) {
+      const g = v.front.group; v.front = null;
+      gsap.killTweensOf(g.position); gsap.killTweensOf(g.scale); root.remove(g);
+    }
+    if (mode === 'advance' && !REDUCED) gsap.to(v.tex.offset, { y: v.tex.offset.y - 1.0 / 0.17, duration: 0.42, ease: 'power2.out' });   // the belt rolls one step toward the wall
+    if (!it || v.front) return;
+    const g = itemGroup(it), s = beltScale(it, side);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    root.add(g);
+    const f = { id: it.id, group: g, busy: false };
+    v.front = f;
+    const settle = () => { f.busy = false; };
+    if (mode && mode.isVector3 && !REDUCED) {
+      f.busy = true; g.position.copy(mode); g.scale.setScalar(1);
+      gsap.timeline({ onComplete: settle })
+        .to(g.position, { y: CONV.hover, duration: 0.14, ease: 'power2.out' })
+        .to(g.position, { x: v.slot.x, z: v.slot.z, duration: 0.32, ease: 'power2.inOut' })
+        .to(g.scale, { x: s, y: s, z: s, duration: 0.32, ease: 'power2.inOut' }, '<')
+        .to(g.position, { y: v.slot.y, duration: 0.12, ease: 'power2.in' });
+    } else if (mode === 'advance' && !REDUCED) {
+      f.busy = true; g.position.copy(v.entry); g.scale.setScalar(s * 0.3);
+      gsap.to(g.position, { x: v.slot.x, z: v.slot.z, duration: 0.42, ease: 'power2.out' });
+      gsap.to(g.scale, { x: s, y: s, z: s, duration: 0.42, ease: 'back.out(1.6)', onComplete: settle });
+    } else if (mode === 'pop' && !REDUCED) {
+      f.busy = true; g.position.copy(v.slot); g.scale.setScalar(0.01);
+      gsap.to(g.scale, { x: s, y: s, z: s, duration: 0.4, ease: 'back.out(2.4)', onComplete: settle });
+    } else { g.position.copy(v.slot); g.scale.setScalar(s); }
+  }
+  function syncConveyors(from) {
+    for (const b of G.belts) {
+      const it = b.items[0], p = it && from && from.get(it.id);
+      syncConveyor(b.side, p || 'instant');
+    }
+  }
+  /* deals the level's queue round-robin onto its belts. Each belt keeps the queue's relative order, so the
+     reference solution still plays (it takes items in queue order, each one is then at the front of its belt),
+     and a free drop can always land where the solution's gate entry would have: every level stays solvable. */
+  function dealBelts(lv) {
+    const sides = E.SIDES.filter(s => lv.gates.some(g => g.side === s));
+    const belts = sides.map(side => ({ side, items: [] }));
+    lv.queue.forEach((it, i) => belts[i % belts.length].items.push(it));
+    return belts;
   }
 
   /* ---------- blocks (travel items) ---------- */
@@ -867,11 +968,10 @@ window.Native.ready(function () {
      HUD
      ====================================================================== */
   const el = {
-    belt: $('#belt'), hint: $('#hint'), fillBar: $('#fillBar'), fillPct: $('#fillPct'), fillCells: $('#fillCells'),
+    fillBar: $('#fillBar'), fillPct: $('#fillPct'), fillCells: $('#fillCells'),
     nUndo: $('#nUndo'), nVac: $('#nVac'), nShake: $('#nShake'), bUndo: $('#bUndo'), bVac: $('#bVac'), bShake: $('#bShake'),
     toast: $('#toast'), failOv: $('#failOv'), helpOv: $('#helpOv'), shakePick: $('#shakePick'),
     hudTop: $('#hudTop'), hudBottom: $('#hudBottom'), btnSound: $('#setSound'), btnHaptics: $('#setHaptics'), fillTarget: $('#fillTarget'), gapChip: $('#gapChip'),
-    queueOv: $('#queueOv'), queueGrid: $('#queueGrid'), btnQueue: $('#btnQueue'), qCount: $('#qCount'),
     home: $('#home'), homeTop: $('#homeTop'), homeCta: $('#homeCta'), tabbar: $('#tabbar'), panelShop: $('#panelShop'), panelMap: $('#panelMap'),
     btnChest: $('#btnChest'), result: $('#result'), buyOv: $('#buyOv'), settingsOv: $('#settingsOv')
   };
@@ -898,115 +998,24 @@ window.Native.ready(function () {
     const lock = it.axis === 'h' ? ', sadece yatay kayar' : it.axis === 'v' ? ', sadece dikey kayar' : '';
     return name + ' ' + it.w + '×' + it.h + lock;
   }
-  /* small footprint grid: tells the player the next item's size and orientation */
-  function footprintSVG(it, cell) {
-    const k = itemOf(it), w = it.w, h = it.h, gap = 2;
-    const W = w * cell + (w - 1) * gap, H = h * cell + (h - 1) * gap;
-    let rects = '';
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const squeeze = k === 'towel' && ((w > h && x === w - 1) || (h > w && y === h - 1));
-      rects += `<rect x="${x * (cell + gap) + 0.6}" y="${y * (cell + gap) + 0.6}" width="${cell - 1.2}" height="${cell - 1.2}" rx="1.6"${squeeze ? ' class="soft"' : k === 'lid' ? ' class="lid"' : ''}/>`;
-    }
-    return `<svg class="fp" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${rects}</svg>`;
-  }
   const iconOf = k => (window.PJ_ICONS || {})[k === 'joker' ? 'perfume' : k] || '';
-  function miniHTML(it, box) {
-    const k = itemOf(it), locked = it.axis === 'h' || it.axis === 'v';
-    const vert = it.h > it.w;
-    return `<span class="ico it-${k}${vert ? ' vert' : ''}" style="--box:${box}px"><img src="${iconOf(k)}" alt="" draggable="false">` +
-      (k === 'joker' ? '<span class="joker-star" aria-hidden="true">★</span>' : '') + '</span>' +
-      (locked ? `<span class="axis-badge" aria-hidden="true">${it.axis === 'h' ? '↔' : '↕'}</span>` : '') +
-      footprintSVG(it, box > 52 ? 7 : box > 40 ? 6 : 4.5);
-  }
-  let lastHeadId = null;
-  function renderQueue() {
-    const all = G.queue, head = all[0];
-    const shifted = lastHeadId !== null && !!head && head.id !== lastHeadId;
-    lastHeadId = head ? head.id : null;
-    if (lane && lane.item !== head) cancelLane();
-    el.qCount.textContent = all.length;
-    el.btnQueue.disabled = !all.length;
-    if (!el.queueOv.hidden) renderQueueSheet();
-    if (!all.length) { el.belt.innerHTML = '<span class="empty-belt">Kuyruk boş</span>'; updateBeltFade(); return; }
-    const keep = el.belt.scrollLeft;
-    el.belt.innerHTML = all.map((it, i) => {
-      const isHead = i === 0, near = i < 3, name = itemLabel(it);
-      const cls = 'tray' + (isHead ? ' head' : near ? '' : ' far') + (isHead && G.selected ? ' selected' : '') + (shifted && !REDUCED ? ' enter' : '');
-      const attrs = isHead ? ` id="headTray" aria-label="Sıradaki eşya: ${itemLabel(it, true)}"` : ` aria-label="${i + 1}. sıra: ${itemLabel(it, true)}"`;
-      const lbl = near ? `<span class="tray-lbl${name.length > 10 ? ' long' : ''}">${name}</span>` : '';
-      const num = isHead ? '' : `<span class="tray-num">${i + 1}</span>`;
-      return `<${isHead ? 'button type="button"' : 'div'} class="${cls}"${attrs} style="--from:${isHead ? 64 : 68}px">${miniHTML(it, isHead ? 46 : near ? 38 : 34)}${lbl}${num}</${isHead ? 'button' : 'div'}>`;
-    }).join('');
-    if (shifted) el.belt.scrollTo({ left: 0, behavior: REDUCED ? 'auto' : 'smooth' }); else el.belt.scrollLeft = keep;
-    if (shifted && !REDUCED) { el.belt.classList.remove('roll'); void el.belt.offsetWidth; el.belt.classList.add('roll'); }
-    const ht = $('#headTray');
-    if (ht) {
-      ht.addEventListener('pointerdown', onTrayDown);
-      ht.addEventListener('click', e => { if (e.detail === 0 && G.queue[0] && !G.busy && !G.won) onTrayTap(G.queue[0]); });
+  /* a lid waiting at the front of a belt, for this jewelry box (or for any box when b is omitted) */
+  function frontCap(b) {
+    for (const belt of G.belts) {
+      const it = belt.items[0];
+      if (it && it.type === 'cap' && (!b || it.baseId === b.id)) return { belt, item: it };
     }
-    updateBeltFade();
-  }
-  function updateBeltFade() {
-    const b = el.belt, max = b.scrollWidth - b.clientWidth;
-    b.classList.toggle('fade-l', b.scrollLeft > 4);
-    b.classList.toggle('fade-r', b.scrollLeft < max - 4);
-  }
-  function renderQueueSheet() {
-    const all = G.queue;
-    $('#queueSub').textContent = all.length ? `${all.length} eşya bu sırayla gelecek. İlk kutu şu an sırada.` : 'Kuyruk boş.';
-    el.queueGrid.innerHTML = all.map((it, i) => {
-      const squeeze = it.soft ? ` → ${it.w > it.h ? (it.w - 1) + '×' + it.h : it.w + '×' + (it.h - 1)}` : '';
-      return `<li class="q-item${i === 0 ? ' now' : ''}"><span class="q-n">${i === 0 ? 'SIRADA' : i + 1}</span>${miniHTML(it, 46)}<span class="q-name">${itemLabel(it)}</span><span class="q-size">${it.w}×${it.h}${squeeze}</span></li>`;
-    }).join('');
-  }
-  function openQueueSheet() {
-    if (!G.queue.length) return;
-    stopTut(true);
-    renderQueueSheet(); el.queueOv.hidden = false; sfx.pop();
-    $('#queueClose').focus({ preventScroll: true });
-  }
-  function closeQueueSheet() { el.queueOv.hidden = true; }
-  function hintText() {
-    const head = G.queue[0];
-    if (G.mode === 'vacuum') return 'Küçültülecek bloğa dokun';
-    if (!head) return 'Tamamlandı';
-    if (head.type === 'sock') return 'Boş bir kareye dokun';
-    if (head.type === 'cap') {
-      const b = E.blockById(G.st, head.baseId);
-      return b && E.isSnug(G.st, b) ? 'Kapak hazır: takı kutusuna dokun' : 'Takı kutusunun etrafını doldur';
-    }
-    return gateViews.some(v => v.valid) ? 'Kapıya dokun ya da sürükle' : 'Kapılar dolu: içeride yer aç';
-  }
-  function updateGates() {
-    const head = G.queue[0], g = E.occ(G.st);
-    for (const v of gateViews) v.valid = !!head && head.type === 'block' && G.mode === 'idle' && E.entryOptions(G.st, head, G.st.gates[v.gi], g).length > 0;
+    return null;
   }
   function updateHalo() {
-    const head = G.queue[0];
     if (!halo) return;
-    if (head && head.type === 'cap' && G.mode === 'idle') {
-      const b = E.blockById(G.st, head.baseId);
-      if (b) {
-        const c = blockCenter(b); halo.visible = true; halo.position.set(c.x, 0.01, c.z); halo.scale.set(b.w + 0.24, b.h + 0.24, 1);
-        halo.material.color.set(E.isSnug(G.st, b) ? '#FFE08A' : '#FF8A5C').convertSRGBToLinear();
-        return;
-      }
+    const fc = G.mode === 'idle' && frontCap(), b = fc && E.blockById(G.st, fc.item.baseId);
+    if (b && !b.capped) {
+      const c = blockCenter(b); halo.visible = true; halo.position.set(c.x, 0.01, c.z); halo.scale.set(b.w + 0.24, b.h + 0.24, 1);
+      halo.material.color.set(E.isSnug(G.st, b) ? '#FFE08A' : '#FF8A5C').convertSRGBToLinear();
+      return;
     }
     halo.visible = false;
-  }
-  function updateEmptyOverlay() {
-    if (!emptyOverlay) return;
-    const head = G.queue[0], show = !!head && head.type === 'sock' && G.mode === 'idle';
-    emptyOverlay.visible = show;
-    if (!show) return;
-    const c = emptyCanvas.getContext('2d'), g = E.occ(G.st), S = 64;
-    c.clearRect(0, 0, emptyCanvas.width, emptyCanvas.height);
-    for (let y = 0; y < G.st.H; y++) for (let x = 0; x < G.st.W; x++) {
-      if (g[y * G.st.W + x]) continue;
-      rr(c, x * S + 8, y * S + 8, S - 16, S - 16, 12); c.fillStyle = 'rgba(255,230,160,0.55)'; c.fill();
-      c.setLineDash([8, 6]); c.lineWidth = 3; c.strokeStyle = '#FFE6A0'; c.stroke(); c.setLineDash([]);
-    }
-    emptyOverlay.material.map.needsUpdate = true;
   }
   function updateHUD() {
     const total = G.st.W * G.st.H, filled = E.filledCount(G.st), pct = Math.round(filled / total * 100);
@@ -1014,7 +1023,7 @@ window.Native.ready(function () {
     el.fillBar.style.width = pct + '%'; el.fillBar.classList.toggle('full', filled >= target);
     el.fillTarget.style.left = tPct + '%'; el.fillTarget.hidden = zero;
     el.fillPct.textContent = pct + '%'; el.fillCells.textContent = zero ? filled + '/' + total : 'hedef %' + tPct;
-    const budget = E.gapBudget(G.st, G.queue);
+    const budget = E.gapBudget(G.st, beltItems());   // every item still waiting on any belt
     el.gapChip.classList.toggle('zero', boss);
     el.gapChip.classList.toggle('tight', !zero && budget <= 1);
     el.gapChip.innerHTML = boss ? '<b>ZERO GAP</b>' : `Boşluk <b>${Math.max(0, budget)}</b>`;
@@ -1026,8 +1035,7 @@ window.Native.ready(function () {
       btn.setAttribute('aria-disabled', String(k === 'undo' ? (!G.undo.length) : false));
     }
     el.bVac.classList.toggle('armed', G.mode === 'vacuum');
-    updateGates(); updateHalo(); updateEmptyOverlay();
-    el.hint.textContent = hintText();
+    updateHalo();
     if (G.moves >= 3) { if (guide.mode === 'intro') fadeGuide(400); else if (guide.prev && guide.prev.mode === 'intro') guide.prev = null; }
   }
   function setSoundIcon() { el.btnSound.innerHTML = (sfx.muted ? SVG.soundOff : SVG.soundOn) + `<span>Ses: ${sfx.muted ? 'Kapalı' : 'Açık'}</span>`; }
@@ -1051,10 +1059,13 @@ window.Native.ready(function () {
     camera.setViewOffset(w, h, 0, -shift, w, h);
     const dir = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH));
     const target = new THREE.Vector3(0, 0, 0.15);
-    const hx = G.st.W / 2 + WALL_T + 0.78, hz = G.st.H / 2 + WALL_T + 0.78;
+    /* the frame holds the suitcase and the conveyors around it (badge included); kept symmetric so the
+       suitcase stays centred when a level has no conveyor on one side */
+    const reach = sides => { const s = sides.find(x => beltOf(x)); if (!s) return 0.78; const d = convDims(s); return CONV.gap + d.D + d.over + 0.06; };
+    const hx = G.st.W / 2 + WALL_T + reach(['left', 'right']), hz = G.st.H / 2 + WALL_T + reach(['top', 'bottom']);
     const pts = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [-0.6, 0.9]) pts.push(new THREE.Vector3(sx * hx, y, sz * hz));
-    const padX = 12, padY = 8, v = new THREE.Vector3();
+    const padX = 8, padY = 6, v = new THREE.Vector3();
     let lo = 4, hi = 160;
     for (let i = 0; i < 30; i++) {
       const d = (lo + hi) / 2;
@@ -1099,13 +1110,20 @@ window.Native.ready(function () {
     }
     return null;
   }
-  function pickGate(e) {
+  /* the conveyor under the pointer (its whole housing is the handle), or null */
+  function pickConveyor(e) {
     setRay(e);
-    const hits = raycaster.intersectObjects(gateHits, false);
-    if (!hits.length) return null;
-    const p = suit.worldToLocal(hits[0].point.clone()), gi = hits[0].object.userData.gate, gate = G.st.gates[gi];
-    const along = E.sideAxis(gate.side) === 'x' ? p.z + G.st.H / 2 : p.x + G.st.W / 2;
-    return { gi, along };
+    const hits = raycaster.intersectObjects(convHits, false);
+    return hits.length ? hits[0].object.userData.side : null;
+  }
+  /* grid point under a screen point, on a plane at height y (root units) */
+  const liftPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function gridAt(clientX, clientY, y) {
+    setRay({ clientX, clientY });
+    liftPlane.constant = -y;
+    if (!raycaster.ray.intersectPlane(liftPlane, tmpV)) return null;
+    root.worldToLocal(tmpV);
+    return { gx: tmpV.x + G.st.W / 2, gy: tmpV.z + G.st.H / 2 };
   }
 
   /* ======================================================================
@@ -1113,99 +1131,147 @@ window.Native.ready(function () {
      ====================================================================== */
   const lock = () => { G.busy++; };
   const unlock = () => { G.busy = Math.max(0, G.busy - 1); };
-  function snapshot() { return { blocks: E.cloneBlocks(G.st.blocks), queue: G.queue.slice(), nextId: G.nextId, moves: G.moves }; }
+  function snapshot() { return { blocks: E.cloneBlocks(G.st.blocks), belts: G.belts.map(b => b.items.slice()), nextId: G.nextId, moves: G.moves }; }
   function pushUndo() { if (!G.t0) G.t0 = performance.now(); G.undo.push(snapshot()); if (G.undo.length > 60) G.undo.shift(); }
 
-  function bestOption(item, gate, along) {
-    const opts = E.entryOptions(G.st, item, gate);
-    if (!opts.length) return null;
-    const cross = E.sideAxis(gate.side) === 'x' ? item.h : item.w;
-    if (along == null) return opts[0];
-    let best = opts[0], bd = Infinity;
-    for (const o of opts) { const dd = Math.abs(o.offset + cross / 2 - along); if (dd < bd) { bd = dd; best = o; } }
-    return best;
-  }
-  function rejectGate(gi, item) {
-    const gate = G.st.gates[gi], why = E.entryBlockReason(G.st, item, gate), cross = E.sideAxis(gate.side) === 'x' ? item.h : item.w;
-    const msg = {
-      'axis-h': 'Bu eşya sadece ↔ yatay kayar: sol ya da sağ kapıyı kullan.',
-      'axis-v': 'Bu eşya sadece ↕ dikey kayar: üst ya da alt kapıyı kullan.',
-      narrow: `Kapı ${gate.len} kare, eşya ${cross} kare genişliğinde. Sığmıyor.`,
-      blocked: 'Bu kapının önü dolu. Önce içeride yer aç.'
-    }[why];
-    toast(msg, 2600, 'warn'); sfx.deny(); haptic([8, 40, 8]);
-    const v = gateViews[gi]; if (v) v.flash = 1;
-  }
-  function outsideCenter(b, side) {
-    const p = blockCenter(b), off = WALL_T + 0.8;
-    if (side === 'left') p.x = -G.st.W / 2 - off - b.w / 2;
-    else if (side === 'right') p.x = G.st.W / 2 + off + b.w / 2;
-    else if (side === 'top') p.z = -G.st.H / 2 - off - b.h / 2;
-    else p.z = G.st.H / 2 + off + b.h / 2;
-    return p;
-  }
-  function doEnter(item, gi, opt, onDone) {
-    const gate = G.st.gates[gi];
-    pushUndo();
-    G.queue.shift(); G.selected = false;
-    markTut('gate'); if (item.axis === 'h' || item.axis === 'v') markTut('axis');
-    const b = E.applyEnter(G.st, item, gate, opt);
-    G.moves++;
-    const m = ensureMesh(b), start = outsideCenter(b, gate.side), end = blockCenter(b);
-    const axis = E.sideAxis(gate.side), dir = (gate.side === 'left' || gate.side === 'top') ? 1 : -1;
-    m.group.position.copy(start);
-    renderQueue(); updateHUD(); hideGhost();
-    const v = gateViews[gi]; if (v) v.flash = 1;
-    if (REDUCED) { m.group.position.copy(end); sfx.thock(); afterAction(); if (onDone) onDone(); return; }
-    lock();
-    m.group.scale.setScalar(0.45);
-    const dist = start.distanceTo(end);
-    gsap.timeline({ onComplete: () => { unlock(); afterAction(); if (onDone) onDone(); } })
-      .to(m.group.scale, { x: 1, y: 1, z: 1, duration: 0.15, ease: 'back.out(3)', onStart: () => sfx.pop() })
-      .to(m.group.position, { x: end.x, z: end.z, duration: 0.12 + dist * 0.045, ease: 'power2.in', onStart: () => sfx.slide(dist) }, '-=0.03')
-      .add(() => landFx(b, axis, dir));
-  }
-  function placeSock(cx, cy, onDone) {
-    const item = G.queue[0];
-    if (!item || item.type !== 'sock') return;
-    const g = E.occ(G.st);
-    if (cx < 0 || cy < 0 || cx >= G.st.W || cy >= G.st.H || g[cy * G.st.W + cx]) { toast('Joker parfüm sadece boş bir kareye bırakılır.', 2400, 'warn'); sfx.deny(); return; }
-    pushUndo(); G.queue.shift(); G.moves++;
-    const b = { id: item.id, w: 1, h: 1, x: cx, y: cy, color: item.color, axis: 'free', soft: false, softAxis: null, compressed: false, base: false, capped: false, fixed: false, sock: true, enteredFrom: 'drop' };
-    G.st.blocks.push(b);
-    const m = ensureMesh(b), end = blockCenter(b);
-    renderQueue(); updateHUD(); hideGhost();
-    if (REDUCED) { m.group.position.copy(end); afterAction(); if (onDone) onDone(); return; }
-    lock();
-    m.group.position.set(end.x, 3.2, end.z); m.group.scale.set(0.8, 1.25, 0.8);
-    gsap.timeline({ onComplete: () => { unlock(); afterAction(); if (onDone) onDone(); } })
-      .to(m.group.position, { y: 0, duration: 0.32, ease: 'power3.in' })
-      .add(() => { sfx.thock(1.3); haptic(8); puff(end.x, end.z, 5, 0.6); m.group.scale.set(1.18, 0.7, 1.18); })
-      .to(m.group.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'elastic.out(1,0.35)' });
-  }
-  function placeCap(onDone) {
-    const item = G.queue[0];
-    if (!item || item.type !== 'cap') return;
-    const b = E.blockById(G.st, item.baseId);
-    if (!b) return;
-    if (!E.isSnug(G.st, b)) {
-      wiggle(b.id); sfx.deny();
-      toast('Önce takı kutusunu kilitle: hiçbir yöne kaymasın.', 2800, 'warn');
-      return;
+  /* ---------- dropping a belt's front item into the suitcase ---------- */
+  /* where an item whose centre floats over grid point (cx, cy) would land: the nearest free spot within one
+     cell (ok), the cells under it when it is blocked (ok: false), or null when it is not over the suitcase.
+     A lid only lands on its own jewelry box, and only once that box cannot slide any more. */
+  function dropSpot(item, cx, cy) {
+    if (item.type === 'cap') {
+      const b = E.blockById(G.st, item.baseId);
+      if (b && cx > b.x - 0.7 && cx < b.x + b.w + 0.7 && cy > b.y - 0.7 && cy < b.y + b.h + 0.7)
+        return { x: b.x, y: b.y, w: b.w, h: b.h, ok: !b.capped && E.isSnug(G.st, b), cap: b };
     }
-    pushUndo(); G.queue.shift(); b.capped = true; G.moves++; markTut('lid');
-    const m = ensureMesh(b), cap = m.group.getObjectByName('cap');
-    renderQueue(); updateHUD(); hideGhost();
-    if (!cap || REDUCED) { sfx.snap(); afterAction(); if (onDone) onDone(); return; }
+    if (cx < -0.5 || cy < -0.5 || cx > G.st.W + 0.5 || cy > G.st.H + 0.5) return null;
+    const w = item.w, h = item.h, rx = cx - w / 2, ry = cy - h / 2;
+    if (item.type === 'cap') return { x: Math.round(rx), y: Math.round(ry), w, h, ok: false, away: true };
+    const g = E.occ(G.st), cands = [];
+    for (const x of [Math.floor(rx), Math.ceil(rx)]) for (const y of [Math.floor(ry), Math.ceil(ry)]) cands.push({ x, y, d: (x - rx) * (x - rx) + (y - ry) * (y - ry) });
+    cands.sort((p, q) => p.d - q.d);
+    for (const c of cands) if (E.rectFree(G.st, g, c.x, c.y, w, h)) return { x: c.x, y: c.y, w, h, ok: true };
+    return { x: Math.round(rx), y: Math.round(ry), w, h, ok: false };
+  }
+  /* green cells where the item would land, red ones where it does not fit */
+  const marks = [], MARK_OK = lin('#3FE07A'), MARK_NO = lin('#FF4D5A');
+  /* red cells draw over everything, the floating item included, so a blocked spot is never hidden */
+  function showMarks(spot) {
+    let k = 0;
+    if (spot) for (let y = spot.y; y < spot.y + spot.h; y++) for (let x = spot.x; x < spot.x + spot.w; x++) {
+      if (x < 0 || y < 0 || x >= G.st.W || y >= G.st.H) continue;
+      let m = marks[k];
+      if (!m) {
+        m = new THREE.Mesh(planeGeo(0.94, 0.94), new THREE.MeshBasicMaterial({ map: cellTex, transparent: true, depthWrite: false }));
+        m.rotation.x = -Math.PI / 2; m.renderOrder = 6; marks.push(m);
+      }
+      if (m.parent !== root) root.add(m);
+      const p = localOf(x + 0.5, y + 0.5);
+      m.position.set(p.x, spot.cap ? JEWEL_H + 0.02 : 0.016, p.z);
+      m.material.color.copy(spot.ok ? MARK_OK : MARK_NO); m.material.opacity = spot.ok ? 0.9 : 0.62;
+      m.material.depthTest = spot.ok; m.renderOrder = spot.ok ? 6 : 20;
+      m.visible = true; k++;
+    }
+    for (; k < marks.length; k++) marks[k].visible = false;
+  }
+  const hideMarks = () => showMarks(null);
+
+  /* lifts a belt's front item off its slot; it stays the belt's front until it is placed or springs back */
+  function takeFront(side) {
+    const v = convViews.get(side), f = v && v.front;
+    if (!f || f.busy) return null;
+    gsap.killTweensOf(f.group.position); gsap.killTweensOf(f.group.scale);
+    f.busy = true;
+    return f;
+  }
+  function springBack(side, f) {
+    const v = convViews.get(side), belt = beltOf(side), item = belt && belt.items[0];
+    if (!v || v.front !== f || !item) { root.remove(f.group); return; }
+    const s = beltScale(item, side), g = f.group;
+    if (REDUCED) { g.position.copy(v.slot); g.scale.setScalar(s); f.busy = false; return; }
+    gsap.to(g.position, { x: v.slot.x, y: v.slot.y, z: v.slot.z, duration: 0.3, ease: 'back.out(1.4)' });
+    gsap.to(g.scale, { x: s, y: s, z: s, duration: 0.3, ease: 'power2.out', onComplete: () => { f.busy = false; } });
+  }
+  /* puts the lifted front item (f) down on spot: the belt advances and the board settles */
+  function placeFromBelt(side, spot, f) {
+    const belt = beltOf(side), item = belt && belt.items[0], v = convViews.get(side);
+    if (!item || !v || v.front !== f) return false;
+    if (item.type === 'cap') return placeLid(side, spot.cap || E.blockById(G.st, item.baseId), f);
+    pushUndo();
+    belt.items.shift(); G.moves++;
+    const b = E.makeBlock(item);
+    b.x = spot.x; b.y = spot.y; b.enteredFrom = side;
+    if (item.type === 'sock') b.sock = true;
+    G.st.blocks.push(b);
+    markTut('drop');
+    v.front = null;
+    const m = ensureMesh(b), end = blockCenter(b), from = f.group.position.clone();
+    root.remove(f.group);
+    syncConveyor(side, 'advance');
+    updateHUD(); hideMarks();
+    if (REDUCED) { m.group.position.copy(end); sfx.thock(); haptic(10); afterAction(); return true; }
     lock();
-    const rest = cap.position.clone(), c = blockCenter(b);
-    const dl = c.x + G.st.W / 2, dr = G.st.W / 2 - c.x, dt = c.z + G.st.H / 2, db = G.st.H / 2 - c.z, mn = Math.min(dl, dr, dt, db);
-    const ox = mn === dl ? -1 : mn === dr ? 1 : 0, oz = ox ? 0 : (mn === dt ? -1 : 1), far = mn + 1.6;
-    cap.position.set(rest.x + ox * far, rest.y + 0.32, rest.z + oz * far);
-    gsap.timeline({ onComplete: () => { unlock(); afterAction(); if (onDone) onDone(); } })
-      .to(cap.position, { x: rest.x, z: rest.z, duration: 0.42, ease: 'power2.out', onStart: () => sfx.slide(2) })
-      .to(cap.position, { y: rest.y, duration: 0.12, ease: 'power3.in' })
-      .add(() => { sfx.snap(); haptic(12); squash(m.group, 'y', 0.8); puff(c.x, c.z, 4, Math.max(b.w, b.h) * 0.7, 0.6); });
+    m.group.position.copy(from);
+    gsap.timeline({ onComplete: () => { unlock(); afterAction(); } })
+      .to(m.group.position, { x: end.x, y: 0, z: end.z, duration: 0.14, ease: 'power2.in' })
+      .add(() => { sfx.thock(0.95 + Math.random() * 0.15); haptic(10); puff(end.x, end.z, 5, Math.max(b.w, b.h) * 0.7); m.group.scale.set(1.12, 0.78, 1.12); })
+      .to(m.group.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'elastic.out(1, 0.38)' });
+    return true;
+  }
+  function placeLid(side, b, f) {
+    const belt = beltOf(side), v = convViews.get(side);
+    if (!b || b.capped || !E.isSnug(G.st, b)) return false;
+    pushUndo();
+    belt.items.shift(); b.capped = true; G.moves++; markTut('lid');
+    v.front = null;
+    const c = blockCenter(b), g = f.group;
+    syncConveyor(side, 'advance');
+    updateHUD(); hideMarks();
+    const finish = () => {
+      root.remove(g);
+      const m = ensureMesh(b); m.group.position.copy(c);
+      sfx.snap(); haptic(12); squash(m.group, 'y', 0.8); puff(c.x, c.z, 4, Math.max(b.w, b.h) * 0.7, 0.6);
+    };
+    if (REDUCED) { finish(); afterAction(); return true; }
+    lock();
+    gsap.killTweensOf(g.position); gsap.killTweensOf(g.scale);
+    gsap.timeline({ onComplete: () => { finish(); unlock(); afterAction(); } })
+      .to(g.position, { x: c.x, z: c.z, y: JEWEL_H + 0.3, duration: 0.24, ease: 'power2.out' })
+      .to(g.scale, { x: 1, y: 1, z: 1, duration: 0.24 }, '<')
+      .to(g.position, { y: JEWEL_H - 0.004, duration: 0.12, ease: 'power3.in' });
+    return true;
+  }
+  /* drops a belt's front item without a drag (a tap on a ready jewelry box, the test hook): it is carried over
+     the spot, then placed as if it had been dragged there */
+  function dropFromBelt(side, x, y) {
+    const belt = beltOf(side), item = belt && belt.items[0];
+    if (!item || G.busy || G.won) return false;
+    let spot;
+    if (item.type === 'cap') { const b = E.blockById(G.st, item.baseId); spot = b && { x: b.x, y: b.y, w: b.w, h: b.h, ok: !b.capped && E.isSnug(G.st, b), cap: b }; }
+    else spot = { x, y, w: item.w, h: item.h, ok: E.rectFree(G.st, E.occ(G.st), x, y, item.w, item.h) };
+    if (!spot || !spot.ok) return false;
+    const f = takeFront(side); if (!f) return false;
+    const c = blockCenter(item, spot.x, spot.y);
+    if (REDUCED) { f.group.position.set(c.x, CONV.hover, c.z); f.group.scale.setScalar(1); placeFromBelt(side, spot, f); return true; }
+    lock();
+    gsap.timeline({ onComplete: () => { unlock(); placeFromBelt(side, spot, f); } })
+      .to(f.group.position, { x: c.x, y: CONV.hover, z: c.z, duration: 0.26, ease: 'power2.inOut' })
+      .to(f.group.scale, { x: 1, y: 1, z: 1, duration: 0.26, ease: 'power2.inOut' }, '<');
+    return true;
+  }
+  /* the board is stuck when no belt's front item fits anywhere and nothing inside can move */
+  function fitsAnywhere(w, h, g) {
+    for (let y = 0; y + h <= G.st.H; y++) for (let x = 0; x + w <= G.st.W; x++) if (E.rectFree(G.st, g, x, y, w, h)) return true;
+    return false;
+  }
+  function frontPlaceable(it, g) {
+    if (it.type === 'cap') { const b = E.blockById(G.st, it.baseId); return !!b && !b.capped && E.isSnug(G.st, b); }
+    return fitsAnywhere(it.w, it.h, g);
+  }
+  function canAct() {
+    const g = E.occ(G.st);
+    if (G.belts.some(b => b.items.length && frontPlaceable(b.items[0], g))) return true;
+    return G.st.blocks.some(b => E.blockCanMove(G.st, b));
   }
   function commitSlide(b, x, y, animate) {
     pushUndo(); b.x = x; b.y = y; G.moves++;
@@ -1242,7 +1308,9 @@ window.Native.ready(function () {
     if (b.soft) b.compressed = true;
     const socks = [];
     for (let i = 0; i < s.freed; i++) socks.push({ type: 'sock', id: G.nextId++, color: (G.nextId + i) % SOCK_STRIPES.length, w: 1, h: 1 });
-    G.queue.unshift(...socks);
+    /* the jokers wait at the front of the belt the item came from (the shortest belt for items that started inside) */
+    const belt = beltOf(b.enteredFrom) || G.belts.reduce((a, c) => (c.items.length < a.items.length ? c : a), G.belts[0]);
+    belt.items.unshift(...socks);
     G.moves++;
     const m = ensureMesh(b), t = blockCenter(b);
     sfx.whoosh(); haptic(20);
@@ -1253,8 +1321,8 @@ window.Native.ready(function () {
       gsap.to(m.group.scale, { x: 1, y: 1, z: 1, duration: 0.7, ease: 'elastic.out(1,0.4)' });
       puff(oldC.x, oldC.z, 10, Math.max(oldW, oldH) * 0.8, 0.5);
     } else m.group.position.copy(t);
-    toast(`Vakumlandı! +${s.freed} joker parfüm sıranın başında.`, 2600, 'win');
-    renderQueue(); updateHUD(); afterAction();
+    toast(`Vakumlandı! +${s.freed} joker parfüm ${SIDE_NAME[belt.side]} bandın önünde.`, 2600, 'win');
+    syncConveyor(belt.side, 'pop'); updateHUD(); afterAction();
   }
 
   function doShake(dirName) {
@@ -1288,22 +1356,34 @@ window.Native.ready(function () {
 
   /* paidBy 'ad': a rewarded ad paid for this one, so no booster is spent */
   function doUndo(paidBy) { return useBooster('undo', null, restoreLast, paidBy); }
+  /* an item that goes back onto a belt flies there from where it sat in the suitcase (a lid from its box) */
   function restoreLast() {
+    cancelBeltDrag();
     const snap = G.undo.pop();
-    G.st.blocks = E.cloneBlocks(snap.blocks); G.queue = snap.queue.slice(); G.nextId = snap.nextId; G.moves = snap.moves;
-    G.mode = 'idle'; G.selected = false;
+    const was = new Map();
+    for (const [id, m] of meshes) was.set(id, m.group.position.clone());
+    for (const b of G.st.blocks) if (b.base && b.capped && was.has(b.id)) { const p = was.get(b.id).clone(); p.y = JEWEL_H; was.set('cap-' + b.id, p); }
+    G.st.blocks = E.cloneBlocks(snap.blocks); G.nextId = snap.nextId; G.moves = snap.moves;
+    snap.belts.forEach((items, i) => { G.belts[i].items = items.slice(); });
+    G.mode = 'idle';
     closeFail();
-    syncAll(true); renderQueue(); updateHUD(); sfx.undo();
+    const back = new Map();
+    for (const belt of G.belts) {
+      const it = belt.items[0];
+      if (it && was.has(it.id) && !G.st.blocks.some(b => b.id === it.id)) back.set(it.id, was.get(it.id));
+    }
+    back.forEach((p, id) => removeMesh(id, false));
+    syncAll(true); syncConveyors(back); updateHUD(); sfx.undo();
   }
 
   function afterAction() {
     updateHUD();
     if (G.won) return;
     const full = E.filledCount(G.st) === G.st.W * G.st.H;
-    if (G.queue.length === 0) { winSequence(); return; }
+    if (!beltItems().length) { winSequence(); return; }
     if (!tut.kind) scheduleTut(800);
-    if (!E.anyActionPossible(G.st, G.queue)) {
-      setTimeout(() => { if (!G.won && !G.busy && !E.anyActionPossible(G.st, G.queue)) openFail(full); }, 420);
+    if (!canAct()) {
+      setTimeout(() => { if (!G.won && !G.busy && !canAct()) openFail(full); }, 420);
     }
   }
 
@@ -1384,10 +1464,75 @@ window.Native.ready(function () {
     gsap.to(m.group.position, { x: t.x, z: t.z, y: 0, duration: 0.18, ease: 'back.out(2.2)' });
     gsap.to(m.group.scale, { x: 1, y: 1, z: 1, duration: 0.45, ease: 'elastic.out(1,0.45)' });
     if (changed) afterAction();
-    else if (!d.axis) {
-      const head = G.queue[0];
-      if (head && head.type === 'cap' && head.baseId === b.id) placeCap();
+    else if (!d.axis && frontCap(b) && !b.capped) { wiggle(b.id); sfx.deny(); toast('Önce takı kutusunu kilitle: hiçbir yöne kaymasın.', 2800, 'warn'); }
+  }
+
+  /* ---------- dragging a belt's front item into the suitcase ---------- */
+  /* on touch the item floats this far above the finger, so the hand never hides where it will land */
+  const liftPx = e => (e.pointerType === 'mouse' ? 0 : 64);
+  let bdrag = null;
+  function startBeltDrag(side, e) {
+    const belt = beltOf(side), v = convViews.get(side);
+    if (!belt || !belt.items.length || !v || !v.front || v.front.busy) return false;
+    bdrag = { side, item: belt.items[0], pid: e.pointerId, sx: e.clientX, sy: e.clientY, lift: liftPx(e), active: false, f: null, spot: null };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    return true;
+  }
+  function moveBeltDrag(e) {
+    const d = bdrag;
+    if (!d.active) {
+      if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7) return;
+      const f = takeFront(d.side);
+      if (!f) { bdrag = null; return; }
+      d.active = true; d.f = f;
+      canvas.classList.add('grabbing');
+      gsap.to(f.group.scale, { x: 1, y: 1, z: 1, duration: 0.14, ease: 'power2.out' });
+      sfx.pick(); haptic(5);
     }
+    const gp = gridAt(e.clientX, e.clientY - d.lift, CONV.hover + 0.2);
+    if (!gp) return;
+    const spot = dropSpot(d.item, gp.gx, gp.gy), was = d.spot;
+    /* over a spot it fits: the item clicks into place just above those cells and is its own preview;
+       elsewhere it floats under the pointer */
+    if (spot && spot.ok) { const c = blockCenter(spot, spot.x, spot.y); d.f.group.position.set(c.x, spot.cap ? JEWEL_H + 0.12 : 0.24, c.z); }
+    else { const p = localOf(gp.gx, gp.gy); d.f.group.position.set(p.x, CONV.hover, p.z); }
+    if (spot && spot.ok && (!was || !was.ok || was.x !== spot.x || was.y !== spot.y)) haptic(4);
+    d.spot = spot;
+    showMarks(spot);
+  }
+  function endBeltDrag(cancelled) {
+    const d = bdrag; bdrag = null;
+    canvas.classList.remove('grabbing');
+    hideMarks();
+    if (!d.active) { if (!cancelled) beltInfo(d.side); return; }
+    const spot = d.spot;
+    if (!cancelled && spot && spot.ok && !G.busy && !G.won && placeFromBelt(d.side, spot, d.f)) return;
+    springBack(d.side, d.f);
+    if (cancelled || !spot) return;
+    sfx.deny(); haptic([8, 40, 8]);
+    if (d.item.type === 'cap') {
+      if (spot.away) toast('Şeffaf kapak yalnızca kendi takı kutusuna oturur.', 2400, 'warn');
+      else { wiggle(spot.cap.id); toast('Önce takı kutusunu kilitle: hiçbir yöne kaymasın.', 2800, 'warn'); }
+    } else toast(`Buraya sığmıyor: ${itemLabel(d.item)} ${d.item.w}×${d.item.h} kare istiyor.`, 2400, 'warn');
+  }
+  function cancelBeltDrag() {
+    if (!bdrag) return;
+    const d = bdrag; bdrag = null;
+    canvas.classList.remove('grabbing'); hideMarks();
+    try { canvas.releasePointerCapture(d.pid); } catch (err) { /* ignore */ }
+    if (d.active) springBack(d.side, d.f);
+  }
+  /* a tap on a conveyor says what it holds */
+  function beltInfo(side) {
+    const belt = beltOf(side), it = belt && belt.items[0], v = convViews.get(side);
+    if (!it) return;
+    sfx.pop();
+    if (v && v.front && !v.front.busy && !REDUCED) {
+      const g = v.front.group;
+      gsap.fromTo(g.rotation, { y: 0 }, { y: 0.12, duration: 0.06, yoyo: true, repeat: 3, ease: 'sine.inOut', onComplete: () => { g.rotation.y = 0; } });
+    }
+    const next = belt.items[1], name = SIDE_NAME[side];
+    toast(`${name[0].toUpperCase() + name.slice(1)} bantta ${belt.items.length} eşya: önde ${itemLabel(it, true)}${next ? `, sonra ${itemLabel(next)}` : ''}. Tut ve bavula sürükle.`, 3200);
   }
 
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -1395,82 +1540,45 @@ window.Native.ready(function () {
     sfx.unlock();
     if (G.screen !== 'play') return;
     if (tut.kind) stopTut(true);
-    if (G.won || G.busy || drag || qdrag) return;
-    const gp = pointerGrid(e), head = G.queue[0], b = pickBlock(e);
-    if (lane && !lane.holding) { const g2 = pickGate(e); if (!g2 || g2.gi !== lane.gi || !head || head.type !== 'block') cancelLane(); }
+    if (G.won || G.busy || drag || bdrag) return;
+    const gp = pointerGrid(e), b = pickBlock(e);
     if (G.mode === 'vacuum') {
       if (b) tryVacuum(b); else { G.mode = 'idle'; updateHUD(); toast('Vakum iptal edildi.'); }
       return;
     }
-    if (head && head.type === 'cap' && b && b.id === head.baseId) { placeCap(); return; }
-    if (b) { startBlockDrag(b, e, gp); return; }
-    const onBoard = gp && gp.gx >= 0 && gp.gy >= 0 && gp.gx < G.st.W && gp.gy < G.st.H;
-    if (head && head.type === 'sock' && onBoard) { placeSock(Math.floor(gp.gx), Math.floor(gp.gy)); return; }
-    const gh = pickGate(e);
-    if (gh) {
-      if (head && head.type === 'block') { gateDown(e, gh); return; }
-      if (head && head.type === 'sock') { toast('Joker parfüm kapıdan girmez: boş bir kareye dokun.', 2400, 'warn'); return; }
-      if (head && head.type === 'cap') { toast('Şeffaf kapak takı kutusunun üstüne oturur: kutuya dokun.'); return; }
+    if (b) {
+      const fc = frontCap(b);
+      if (fc && !b.capped && E.isSnug(G.st, b)) { dropFromBelt(fc.belt.side); return; }   // tap a seated box: its lid comes over
+      startBlockDrag(b, e, gp); return;
     }
-    if (head && head.type === 'block' && gp && gp.gx >= 0 && gp.gy >= 0 && gp.gx < G.st.W && gp.gy < G.st.H) toast('Sıradaki eşya kapıdan girer: parlayan kapıya dokun.', 2400, 'warn');
+    const side = pickConveyor(e);
+    if (side) { if (!startBeltDrag(side, e) && !beltOf(side).items.length) toast('Bu bant boşaldı.', 1600); return; }
+    if (gp && gp.gx >= 0 && gp.gy >= 0 && gp.gx < G.st.W && gp.gy < G.st.H && beltItems().length) toast('Bantlardaki eşyalardan birini tut ve bavula sürükle.', 2400);
   });
   canvas.addEventListener('pointermove', e => {
     if (drag && e.pointerId === drag.pid) { moveBlockDrag(pointerGrid(e)); return; }
-    if (lane && lane.holding && e.pointerId === lane.pid) { laneMove(e); return; }
-    if (G.screen === 'play' && e.pointerType === 'mouse' && !qdrag && !lane && !G.busy && !G.won) hoverPreview(e);
+    if (bdrag && e.pointerId === bdrag.pid) { moveBeltDrag(e); return; }
+    if (G.screen === 'play' && e.pointerType === 'mouse' && !G.busy && !G.won) hoverPreview(e);
   });
   const endCanvas = e => {
-    if (lane && lane.holding && e.pointerId === lane.pid) { laneUp(e, e.type === 'pointercancel'); return; }
+    const cancel = e.type === 'pointercancel';
+    if (bdrag && e.pointerId === bdrag.pid) { try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ } endBeltDrag(cancel); return; }
     if (drag && e.pointerId === drag.pid) { try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ } endBlockDrag(); } };
   canvas.addEventListener('pointerup', endCanvas);
   canvas.addEventListener('pointercancel', endCanvas);
-  canvas.addEventListener('pointerleave', () => { if (!qdrag && !drag && !lane) { hideGhost(); canvas.classList.remove('can-grab', 'can-tap'); } });
+  canvas.addEventListener('pointerleave', () => { if (!drag && !bdrag) canvas.classList.remove('can-grab', 'can-tap'); });
 
-  /* ---------- ghost preview ---------- */
-  let ghost = null;
-  function showGhost(item, gx, gy, snapped, lift) {
-    const key = item.type + '|' + item.w + 'x' + item.h;
-    if (!ghost || ghost.key !== key) {
-      if (ghost) root.remove(ghost.group);
-      const grp = new THREE.Group(), hgt = item.type === 'cap' ? H_CAP : item.type === 'sock' ? H_SOCK : H_HARD;
-      const body = new THREE.Mesh(roundedBox(item.w - GAP, hgt, item.h - GAP, item.type === 'sock' ? 0.2 : 0.1, 2), M.ghost.clone());
-      const mark = new THREE.Mesh(planeGeo(item.w - 0.06, item.h - 0.06), new THREE.MeshBasicMaterial({ map: markTex(item.w, item.h), transparent: true, depthWrite: false }));
-      mark.rotation.x = -Math.PI / 2; mark.position.y = 0.02;
-      grp.add(body); grp.add(mark); root.add(grp);
-      ghost = { group: grp, key, body, mark };
-    }
-    const col = colorOf(item);
-    ghost.body.material.color.set(col).convertSRGBToLinear();
-    ghost.body.material.opacity = snapped ? 0.55 : 0.32;
-    ghost.mark.visible = !!snapped;
-    ghost.mark.position.y = 0.02 - (lift || 0);
-    const p = localOf(gx + item.w / 2, gy + item.h / 2);
-    ghost.group.position.set(p.x, lift || 0, p.z);
-    ghost.group.visible = true;
-  }
-  function hideGhost() { if (ghost) ghost.group.visible = false; }
+  /* mouse cursor: grab over anything that can be dragged, a pointing hand over a box whose lid is ready */
   function hoverPreview(e) {
-    const head = G.queue[0], b = pickBlock(e);
-    canvas.classList.toggle('can-grab', !!b && !b.fixed && !b.capped && G.mode === 'idle');
-    if (!head || G.mode !== 'idle') { hideGhost(); canvas.classList.toggle('can-tap', G.mode === 'vacuum' && !!b); return; }
-    if (b) { hideGhost(); canvas.classList.toggle('can-tap', head.type === 'cap' && b.id === head.baseId); return; }
-    if (head.type === 'block') {
-      const gh = pickGate(e);
-      canvas.classList.toggle('can-tap', !!gh);
-      if (gh) { const opt = bestOption(head, G.st.gates[gh.gi], gh.along); if (opt) { showGhost(head, opt.ex, opt.ey, true); return; } }
-      hideGhost(); return;
-    }
-    if (head.type === 'sock') {
-      const gp = pointerGrid(e);
-      if (gp) { const cx = Math.floor(gp.gx), cy = Math.floor(gp.gy); if (cx >= 0 && cy >= 0 && cx < G.st.W && cy < G.st.H && !E.occ(G.st)[cy * G.st.W + cx]) { canvas.classList.add('can-tap'); showGhost(head, cx, cy, true, 0.25); return; } }
-      canvas.classList.remove('can-tap');
-    }
-    hideGhost();
+    const b = pickBlock(e), lidReady = !!b && !!frontCap(b) && !b.capped && E.isSnug(G.st, b);
+    canvas.classList.toggle('can-tap', (G.mode === 'vacuum' && !!b) || (G.mode === 'idle' && lidReady));
+    const side = !b && G.mode === 'idle' ? pickConveyor(e) : null, belt = side && beltOf(side);
+    canvas.classList.toggle('can-grab', G.mode === 'idle' && ((!!b && !b.fixed && !b.capped && !lidReady) || !!(belt && belt.items.length)));
   }
 
 
   /* ======================================================================
-     HOLOGRAMS — translucent copies of items (lane preview + ghost hand)
+     HOLOGRAMS — translucent copies of items (ghost hand)
      ====================================================================== */
   const holoMats = new Map();
   function holoMat(m) {
@@ -1503,111 +1611,11 @@ window.Native.ready(function () {
     tv.copy(p); root.localToWorld(tv); tv.project(camera);
     return { x: cr.left - ar.left + (tv.x + 1) / 2 * cr.width, y: cr.top - ar.top + (1 - tv.y) / 2 * cr.height };
   }
-  /* root-local point over the gate module, in front of a lane */
-  function mouthPoint(gate, offset, cross, y) {
-    const c = sideCenter(gate.side, offset + cross / 2), out = OUT[gate.side];
-    return new THREE.Vector3(c.x + out[0] * (WALL_T + 0.33), y == null ? 0.07 : y, c.z + out[1] * (WALL_T + 0.33));
-  }
-
-  /* ======================================================================
-     LANE PICKING — a wide gate with several lanes previews the item at the
-     gate mouth; slide along the gate and release, or tap the lane again
-     ====================================================================== */
-  let lane = null, laneVis = null, laneHintShown = false;
-  const laneDotGeo = new THREE.CircleGeometry(0.11, 22);
-  const laneCross = (gate, item) => E.sideAxis(gate.side) === 'x' ? item.h : item.w;
-  function nearestLane(item, gate, opts, along) {
-    const cross = laneCross(gate, item);
-    let k = 0, bd = Infinity;
-    opts.forEach((o, i) => { const d = Math.abs(o.offset + cross / 2 - along); if (d < bd) { bd = d; k = i; } });
-    return k;
-  }
-  function showLane() {
-    hideLane();
-    const { item, gi, opts } = lane, gate = G.st.gates[gi], cross = laneCross(gate, item);
-    const grp = new THREE.Group(); root.add(grp);
-    const ghostG = holoOf(itemBlock(item)); grp.add(ghostG);
-    const mark = new THREE.Mesh(planeGeo(item.w - 0.06, item.h - 0.06), new THREE.MeshBasicMaterial({ map: markTex(item.w, item.h), transparent: true, depthWrite: false }));
-    mark.rotation.x = -Math.PI / 2; mark.renderOrder = 6; grp.add(mark);
-    const strip = new THREE.Mesh(planeGeo(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
-    strip.rotation.x = -Math.PI / 2; strip.renderOrder = 5; grp.add(strip);
-    const dots = opts.map(o => {
-      const d = new THREE.Mesh(laneDotGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
-      d.rotation.x = -Math.PI / 2; d.position.copy(mouthPoint(gate, o.offset, cross)); d.renderOrder = 8; grp.add(d);
-      return d;
-    });
-    laneVis = { grp, ghostG, mark, strip, dots };
-    updateLane();
-  }
-  function updateLane() {
-    if (!lane || !laneVis) return;
-    const { item, opts, sel } = lane, o = opts[sel];
-    const mouth = blockCenter(item, o.x, o.y), land = blockCenter(item, o.ex, o.ey);
-    laneVis.ghostG.position.set(mouth.x, 0.01, mouth.z);
-    const travels = o.x !== o.ex || o.y !== o.ey;
-    laneVis.mark.visible = laneVis.strip.visible = travels;
-    if (travels) {
-      laneVis.mark.position.set(land.x, 0.022, land.z);
-      const x0 = Math.min(o.x, o.ex), y0 = Math.min(o.y, o.ey), x1 = Math.max(o.x, o.ex) + item.w, y1 = Math.max(o.y, o.ey) + item.h;
-      const c = localOf((x0 + x1) / 2, (y0 + y1) / 2);
-      laneVis.strip.position.set(c.x, 0.014, c.z);
-      laneVis.strip.scale.set(x1 - x0 - 0.16, y1 - y0 - 0.16, 1);
-    }
-    laneVis.dots.forEach((d, i) => {
-      const on = i === sel;
-      d.scale.setScalar(on ? 1.5 : 0.9);
-      d.material.color.set(on ? '#18213D' : '#FFFFFF');
-      d.material.opacity = on ? 0.95 : 0.75;
-    });
-  }
-  function hideLane() {
-    if (!laneVis) return;
-    root.remove(laneVis.grp);
-    laneVis.dots.forEach(d => d.material.dispose());
-    laneVis.mark.material.dispose(); laneVis.strip.material.dispose();
-    laneVis = null;
-    setHoloAlpha(1);
-  }
-  function cancelLane() { lane = null; hideLane(); }
-  function gateDown(e, gh) {
-    const item = G.queue[0], gate = G.st.gates[gh.gi], opts = E.entryOptions(G.st, item, gate);
-    if (!opts.length) { cancelLane(); rejectGate(gh.gi, item); return; }
-    if (opts.length === 1) { cancelLane(); doEnter(item, gh.gi, opts[0]); return; }
-    const again = !!(lane && lane.pending && lane.gi === gh.gi && lane.item === item);
-    const prev = again ? lane.sel : null;
-    lane = { gi: gh.gi, item, opts, sel: nearestLane(item, gate, opts, gh.along), prev, pid: e.pointerId, t0: performance.now(), sx: e.clientX, sy: e.clientY, moved: false, pending: false, holding: true };
-    if (again && laneVis) updateLane(); else showLane();
-    hideGhost(); sfx.pick(); haptic(5);
-    const v = gateViews[gh.gi]; if (v) v.flash = 1;
-    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  }
-  function laneMove(e) {
-    const gp = pointerGrid(e); if (!gp) return;
-    const gate = G.st.gates[lane.gi], along = E.sideAxis(gate.side) === 'x' ? gp.gy : gp.gx;
-    if (Math.hypot(e.clientX - lane.sx, e.clientY - lane.sy) > 10) lane.moved = true;
-    const k = nearestLane(lane.item, gate, lane.opts, along);
-    if (k !== lane.sel) { lane.sel = k; updateLane(); sfx.click(); haptic(4); }
-  }
-  function laneUp(e, cancelled) {
-    try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    lane.holding = false;
-    if (cancelled) { lane.pending = true; return; }
-    const quick = !lane.moved && performance.now() - lane.t0 < 320;
-    if (!quick || (lane.prev !== null && lane.prev === lane.sel)) { confirmLane(); return; }
-    lane.pending = true;
-    if (!laneHintShown) { laneHintShown = true; toast('Birden fazla şerit var: kapı boyunca kaydır ya da aynı şeride tekrar dokun.', 3200); }
-  }
-  function confirmLane() {
-    const { item, gi, opts, sel } = lane, o = opts[sel];
-    cancelLane();
-    if (G.queue[0] !== item || G.busy || G.won) return;
-    doEnter(item, gi, o);
-  }
-
   /* ======================================================================
      GHOST HAND — short looping demos the first time a mechanic opens
      ====================================================================== */
-  const TUT_AT = { 1: 'gate', 2: 'slide', 4: 'slide', 21: 'axis', 36: 'towel', 61: 'lid' };
+  /* 'drop' replaced the old 'gate' demo (new storage key), so players who learned the gates see the belts once */
+  const TUT_AT = { 1: 'drop', 2: 'slide', 4: 'slide', 21: 'axis', 36: 'towel', 61: 'lid' };
   const tutMem = {};
   const tut = { kind: null, tl: null, holo: null, p: new THREE.Vector3(), press: 0, alpha: 0, fade: 0, trail: null, trailAlpha: 0, timer: 0, quietUntil: 0, hiddenId: null };
   function showReal(id, v) { const m = meshes.get(id); if (m) m.group.visible = v; tut.hiddenId = v ? null : id; }
@@ -1616,13 +1624,13 @@ window.Native.ready(function () {
   /* ---- Guide banner: the text line that rides along with the ghost hand ---- */
   el.guideBanner = $('#guideBanner'); el.guideText = $('#guideText');
   const GUIDE = {
-    gate: 'Parlayan kapıya dokun: eşya içeri kayar!',
+    drop: 'Banttaki eşyayı tut, bavula sürükle ve bırak!',
     slide: 'Kutudaki bir eşyayı tut ve boşluğa kaydır!',
     axis: '↔ ↕ Oklu eşya yalnızca ok yönünde kayar!',
     towel: 'Havluyu duvara doğru itmeye devam et: 1×3 → 1×2!',
-    lid: 'Takı kutusu kıpırdamıyor: şimdi kapağını tak!'
+    lid: 'Takı kutusu kıpırdamıyor: kapağı banttan üstüne sürükle!'
   };
-  const GUIDE_OK = { gate: 'Harika! Sıradaki eşyayı da gönder.', slide: 'Süper! Eşyaları kaydırarak yer açabilirsin.', axis: 'Tamam! Ok yönü = kayma yönü.', towel: 'Büzüştü! Havlu artık 1×2.', lid: 'Kapak takıldı!' };
+  const GUIDE_OK = { drop: 'Harika! Diğer bantlardan da yerleştir.', slide: 'Süper! Eşyaları kaydırarak yer açabilirsin.', axis: 'Tamam! Ok yönü = kayma yönü.', towel: 'Büzüştü! Havlu artık 1×2.', lid: 'Kapak takıldı!' };
   const guide = { mode: null, kind: null, tone: '', timer: 0, prev: null };
   const GUIDE_TONES = ['ok', 'warn', 'info', 'win', 'hard', 'super'];
   function setGuide(text, mode, kind, tone) {
@@ -1668,8 +1676,8 @@ window.Native.ready(function () {
   /* after the player interrupts a demo, give them a quiet spell before it returns */
   function scheduleTut(ms) { clearTimeout(tut.timer); tut.timer = setTimeout(tryTut, Math.max(ms, tut.quietUntil - performance.now())); }
   function tutBlocked() {
-    return G.screen !== 'play' || G.won || G.busy > 0 || !!drag || !!qdrag || !!lane || G.mode !== 'idle' || !el.helpOv.hidden || !el.buyOv.hidden || !el.settingsOv.hidden || !($('#pauseOv') && $('#pauseOv').hidden) ||
-      !el.failOv.hidden || !el.shakePick.hidden || !el.queueOv.hidden;
+    return G.screen !== 'play' || G.won || G.busy > 0 || !!drag || !!bdrag || G.mode !== 'idle' || !el.helpOv.hidden || !el.buyOv.hidden || !el.settingsOv.hidden || !($('#pauseOv') && $('#pauseOv').hidden) ||
+      !el.failOv.hidden || !el.shakePick.hidden;
   }
   function tryTut() {
     if (tut.kind) return;
@@ -1687,7 +1695,7 @@ window.Native.ready(function () {
     if (tut.hiddenId != null) showReal(tut.hiddenId, true);
     tut.kind = null; tut.trail = null; tut.alpha = 0; tut.trailAlpha = 0; tut.press = 0;
     tutEl.root.hidden = true; tutEl.no.classList.remove('on');
-    if (!laneVis) setHoloAlpha(1);
+    setHoloAlpha(1);
     if (interrupted && was && !tutDone(was)) { tut.quietUntil = performance.now() + 6000; scheduleTut(6000); }
   }
   function slideTarget(b, axes) {
@@ -1700,18 +1708,22 @@ window.Native.ready(function () {
     }
     return best && { axis: best.ax, x: best.ax === 'x' ? best.t : b.x, y: best.ax === 'y' ? best.t : b.y, d: best.d };
   }
-  function gatePlan(item) {
-    if (!item || item.type !== 'block') return null;
-    let best = null;
-    G.st.gates.forEach((gate, gi) => {
-      const opts = E.entryOptions(G.st, item, gate);
-      if (opts.length && (!best || opts.length > best.opts.length)) best = { gi, opts };
-    });
-    return best && { type: 'gate', item, gi: best.gi, opts: best.opts };
+  /* a belt's front item and a free spot for it: where the generator's finished suitcase has it, when that is free */
+  function dropPlan() {
+    const g = E.occ(G.st);
+    for (const belt of G.belts) {
+      const it = belt.items[0];
+      if (!it || it.type === 'cap') continue;
+      const want = (G.level.solvedLayout || []).find(o => o.id === it.id);
+      let spot = want && want.w === it.w && want.h === it.h && E.rectFree(G.st, g, want.x, want.y, it.w, it.h) ? { x: want.x, y: want.y } : null;
+      for (let y = 0; !spot && y + it.h <= G.st.H; y++) for (let x = 0; !spot && x + it.w <= G.st.W; x++) if (E.rectFree(G.st, g, x, y, it.w, it.h)) spot = { x, y };
+      if (spot) return { type: 'drop', side: belt.side, item: it, x: spot.x, y: spot.y };
+    }
+    return null;
   }
   function planTut(kind) {
-    const head = G.queue[0], bl = G.st.blocks;
-    if (kind === 'gate') return gatePlan(head);
+    const bl = G.st.blocks;
+    if (kind === 'drop') return dropPlan();
     if (kind === 'slide') {
       const c = bl.filter(b => !b.fixed && !b.capped).map(b => ({ b, to: slideTarget(b, ['x', 'y']) })).filter(o => o.to);
       c.sort((a, o) => (itemOf(o.b) === 'console') - (itemOf(a.b) === 'console') || o.to.d - a.to.d);
@@ -1723,7 +1735,7 @@ window.Native.ready(function () {
         const to = slideTarget(b, [b.axis === 'h' ? 'x' : 'y']);
         if (to) return { type: 'axis', b, to };
       }
-      return head && head.type === 'block' && head.axis !== 'free' ? gatePlan(head) : null;
+      return null;   // shown once an arrowed item is in the suitcase
     }
     if (kind === 'towel') {
       for (const b of bl) {
@@ -1741,9 +1753,9 @@ window.Native.ready(function () {
       return null;
     }
     if (kind === 'lid') {
-      if (!head || head.type !== 'cap') return null;
-      const b = E.blockById(G.st, head.baseId);
-      return b && E.isSnug(G.st, b) ? { type: 'lid', b } : null;
+      const fc = frontCap();
+      const b = fc && E.blockById(G.st, fc.item.baseId);
+      return b && !b.capped && E.isSnug(G.st, b) ? { type: 'lid', b, side: fc.belt.side } : null;
     }
     return null;
   }
@@ -1770,25 +1782,29 @@ window.Native.ready(function () {
     const away = p => new THREE.Vector3(p.x + 0.7, p.y + 1.1, p.z + 0.9);
     const end = () => { tl.to(tut, { alpha: 0, fade: 0, trailAlpha: 0, duration: 0.3 }, '+=0.5'); };
 
-    if (plan.type === 'gate') {
-      const { item, gi, opts } = plan, gate = G.st.gates[gi], cross = laneCross(gate, item);
-      const o0 = opts[0], o1 = opts[opts.length - 1];
-      const m0 = mouthPoint(gate, o0.offset, cross, 0.22), m1 = mouthPoint(gate, o1.offset, cross, 0.22);
-      const h0 = blockCenter(item, o0.x, o0.y), h1 = blockCenter(item, o1.x, o1.y), land = blockCenter(item, o1.ex, o1.ey);
-      const holo = holoOf(itemBlock(item)); root.add(holo); tut.holo = holo;
-      const out = OUT[gate.side];
-      begin(new THREE.Vector3(m0.x + out[0] * 0.9 + 0.3, 1.1, m0.z + out[1] * 0.9 + 0.6), holo, h0);
-      moveHand(m0, 0.6); tl.to(tut, { alpha: 1, duration: 0.3 }, '<');
-      press(); tl.to(tut, { fade: 1, duration: 0.2 }, '<');
-      if (opts.length > 1) {
-        trail(m0, m1);
-        moveHand(m1, 0.85); tl.to(holo.position, { x: h1.x, z: h1.z, duration: 0.85, ease: 'power2.inOut' }, '<');
-        tl.to({}, { duration: 0.15 });
-      }
+    /* the hand picks the item off its belt, lifts it, carries it over `to` and sets it down at height `land` */
+    const carry = (side, item, holo, to, land) => {
+      const v = convViews.get(side), s = beltScale(item, side), slot = v.slot.clone(), grip = slot.clone();
+      grip.y += 0.3;
+      const up = to.clone(); up.y = CONV.hover + 0.35;
+      begin(away(grip), holo, slot);
+      tl.set(holo.scale, { x: s, y: s, z: s }, 0);
+      moveHand(grip, 0.6); tl.to(tut, { alpha: 1, duration: 0.3 }, '<');
+      press(); tl.to(tut, { fade: 1.6, duration: 0.2 }, '<');
+      tl.to(holo.position, { y: CONV.hover, duration: 0.16, ease: 'power2.out' });
+      tl.to(holo.scale, { x: 1, y: 1, z: 1, duration: 0.16 }, '<');
+      trail(grip, up);
+      const d = 0.55 + slot.distanceTo(to) * 0.08;
+      moveHand(up, d); tl.to(holo.position, { x: to.x, z: to.z, duration: d, ease: 'power2.inOut' }, '<');
       release();
       tl.to(tut, { trailAlpha: 0, duration: 0.2 }, '<');
-      tl.to(holo.position, { x: land.x, z: land.z, duration: 0.2 + 0.05 * h1.distanceTo(land), ease: 'power2.in' }, '<');
-      tl.to(holo.scale, { x: 1.08, y: 0.9, z: 1.08, duration: 0.08, yoyo: true, repeat: 1 });
+      tl.to(holo.position, { y: land, duration: 0.16, ease: 'power3.in' }, '<');
+    };
+
+    if (plan.type === 'drop') {
+      const holo = holoify(itemGroup(plan.item)); root.add(holo); tut.holo = holo;
+      carry(plan.side, plan.item, holo, blockCenter(plan.item, plan.x, plan.y), 0.01);
+      tl.to(holo.scale, { x: 1.08, y: 0.86, z: 1.08, duration: 0.08, yoyo: true, repeat: 1 });
       end();
     } else if (plan.type === 'slide' || plan.type === 'axis') {
       const { b, to } = plan;
@@ -1836,27 +1852,13 @@ window.Native.ready(function () {
       tl.call(() => showReal(b.id, true));
       tl.to(tut, { alpha: 0, fade: 0, trailAlpha: 0, duration: 0.35 });
     } else if (plan.type === 'lid') {
-      const { b } = plan;
-      const holo = holoify(buildLidGroup(b.w - GAP, b.h - GAP)); root.add(holo); tut.holo = holo;
-      const c = blockCenter(b), p = topOf(b, null, null, 0.2);
-      p.x += 0.42; p.z += 0.42;
-      /* same path as the real lid: slides in from the nearest suitcase edge, then drops */
-      const dl = c.x + G.st.W / 2, dr = G.st.W / 2 - c.x, dt = c.z + G.st.H / 2, db = G.st.H / 2 - c.z, mn = Math.min(dl, dr, dt, db);
-      const ox = mn === dl ? -1 : mn === dr ? 1 : 0, oz = ox ? 0 : (mn === dt ? -1 : 1), far = mn + 1.4;
-      const hi = new THREE.Vector3(c.x + ox * far, JEWEL_H + 0.3, c.z + oz * far), over = new THREE.Vector3(c.x, JEWEL_H + 0.3, c.z);
-      begin(away(p), holo, hi);
-      moveHand(p, 0.55); tl.to(tut, { alpha: 1, duration: 0.3 }, '<');
-      press(); tl.to(tut, { fade: 1.7, duration: 0.25 }, '<');
-      trail(hi.clone(), over);
-      release();
-      tl.to(holo.position, { x: over.x, z: over.z, duration: 0.55, ease: 'power2.out' }, '<');
-      tl.to(holo.position, { y: JEWEL_H - 0.004, duration: 0.18, ease: 'power3.in' });
-      tl.to(tut, { trailAlpha: 0, duration: 0.2 }, '-=0.2');
+      const { b, side } = plan, item = beltOf(side).items[0];
+      const holo = holoify(itemGroup(item)); root.add(holo); tut.holo = holo;
+      carry(side, item, holo, blockCenter(b), JEWEL_H - 0.004);
       tl.to({}, { duration: 0.4 });
       end();
     }
   }
-
 
   /* ======================================================================
      META — progress save, stars, coins, home screen, result screen
@@ -2260,7 +2262,7 @@ window.Native.ready(function () {
   function showHome(tab, opts) {
     opts = opts || {};
     G.screen = 'home';
-    stopTut(false); cancelLane(); closeFail(); closeQueueSheet();
+    stopTut(false); cancelBeltDrag(); closeFail();
     el.helpOv.hidden = true; el.shakePick.hidden = true; el.result.hidden = true;
     gsap.killTweensOf(root.position); root.visible = false;
     el.hudTop.hidden = true; el.hudBottom.hidden = true; el.home.hidden = false;
@@ -2433,105 +2435,22 @@ window.Native.ready(function () {
   }
 
   /* ======================================================================
-     INPUT — the conveyor tray (tap to select, drag onto a gate)
-     ====================================================================== */
-  let qdrag = null;
-  function onTrayDown(e) {
-    sfx.unlock();
-    if (tut.kind) stopTut(true);
-    cancelLane();
-    if (G.busy || G.won || drag) return;
-    if (!G.queue[0]) return;
-    e.preventDefault();
-    qdrag = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, snap: null, el: e.currentTarget };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  }
-  function nearestEntry(item, gp) {
-    let best = null, bd = 1.9;
-    G.st.gates.forEach((gate, gi) => {
-      const ax = E.sideAxis(gate.side), cross = ax === 'x' ? item.h : item.w;
-      for (const o of E.entryOptions(G.st, item, gate)) {
-        const mid = o.offset + cross / 2;
-        const mx = gate.side === 'left' ? -0.4 : gate.side === 'right' ? G.st.W + 0.4 : mid;
-        const my = gate.side === 'top' ? -0.4 : gate.side === 'bottom' ? G.st.H + 0.4 : mid;
-        const dd = Math.hypot(gp.gx - mx, gp.gy - my);
-        if (dd < bd) { bd = dd; best = { gi, opt: o }; }
-      }
-    });
-    return best;
-  }
-  function updateQueueDrag(e) {
-    const item = G.queue[0], gp = pointerGrid(e);
-    if (!item || !gp) { hideGhost(); return; }
-    qdrag.snap = null;
-    if (item.type === 'block') {
-      const n = nearestEntry(item, gp);
-      if (n) { qdrag.snap = n; showGhost(item, n.opt.ex, n.opt.ey, true); return; }
-      showGhost(item, gp.gx - item.w / 2, gp.gy - item.h / 2, false, 0.45);
-    } else if (item.type === 'sock') {
-      const cx = Math.floor(gp.gx), cy = Math.floor(gp.gy);
-      if (cx >= 0 && cy >= 0 && cx < G.st.W && cy < G.st.H && !E.occ(G.st)[cy * G.st.W + cx]) { qdrag.snap = { cx, cy }; showGhost(item, cx, cy, true, 0.25); }
-      else showGhost(item, gp.gx - 0.5, gp.gy - 0.5, false, 0.6);
-    } else if (item.type === 'cap') {
-      const b = E.blockById(G.st, item.baseId);
-      if (b && gp.gx >= b.x - 0.6 && gp.gx <= b.x + b.w + 0.6 && gp.gy >= b.y - 0.6 && gp.gy <= b.y + b.h + 0.6) { qdrag.snap = { cap: true }; showGhost(item, b.x, b.y, true, heightOf(b)); }
-      else showGhost(item, gp.gx - item.w / 2, gp.gy - item.h / 2, false, 0.9);
-    }
-  }
-  window.addEventListener('pointermove', e => {
-    if (!qdrag || e.pointerId !== qdrag.pid) return;
-    if (!qdrag.active && Math.hypot(e.clientX - qdrag.sx, e.clientY - qdrag.sy) > 9) {
-      qdrag.active = true; G.selected = false;
-      if (qdrag.el) qdrag.el.classList.add('dragging');
-      sfx.pick();
-    }
-    if (qdrag.active) updateQueueDrag(e);
-  });
-  function endQueueDrag(e, cancelled) {
-    if (!qdrag || e.pointerId !== qdrag.pid) return;
-    const q = qdrag; qdrag = null;
-    if (q.el) q.el.classList.remove('dragging');
-    const item = G.queue[0];
-    if (!item) { hideGhost(); return; }
-    if (!q.active) { if (!cancelled) onTrayTap(item); return; }
-    hideGhost();
-    if (cancelled || !q.snap) { renderQueue(); return; }
-    if (item.type === 'block') doEnter(item, q.snap.gi, q.snap.opt);
-    else if (item.type === 'sock') placeSock(q.snap.cx, q.snap.cy);
-    else if (item.type === 'cap') placeCap();
-  }
-  window.addEventListener('pointerup', e => endQueueDrag(e, false));
-  window.addEventListener('pointercancel', e => endQueueDrag(e, true));
-  function onTrayTap(item) {
-    if (item.type === 'cap') { placeCap(); return; }
-    if (item.type === 'sock') { toast('Joker parfüm: bavulda boş bir kareye dokun.'); sfx.pop(); return; }
-    G.selected = !G.selected;
-    sfx.pop();
-    if (G.selected) {
-      const any = gateViews.some(v => v.valid);
-      toast(any ? 'Şimdi parlayan bir kapıya dokun.' : 'Hiçbir kapı uygun değil: içerideki eşyaları kaydır.', 2400, any ? 'info' : 'warn');
-      gateViews.forEach(v => { if (v.valid) v.flash = 1; });
-    }
-    renderQueue();
-  }
-
-  /* ======================================================================
      BOOSTER + MENU BUTTONS
      ====================================================================== */
-  el.bUndo.addEventListener('click', () => { sfx.unlock(); stopTut(true); cancelLane(); doUndo(); });
+  el.bUndo.addEventListener('click', () => { sfx.unlock(); stopTut(true); doUndo(); });
   el.bVac.addEventListener('click', () => {
     sfx.unlock();
     if (G.busy || G.won) return;
-    stopTut(true); cancelLane();
+    stopTut(true); cancelBeltDrag();
     if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); toast('Vakum iptal edildi.'); return; }
     if (!armBooster('vac')) return;
-    G.mode = 'vacuum'; G.selected = false; closeFail(); updateHUD(); renderQueue();
+    G.mode = 'vacuum'; closeFail(); updateHUD();
     toast('Vakum hazır: küçültmek istediğin eşyaya dokun.', 2600); sfx.pop();
   });
   el.bShake.addEventListener('click', () => {
     sfx.unlock();
     if (G.busy || G.won) return;
-    stopTut(true); cancelLane();
+    stopTut(true); cancelBeltDrag();
     if (!armBooster('shake')) return;
     G.mode = 'idle'; closeFail(); updateHUD();
     el.shakePick.hidden = false; sfx.pop();
@@ -2556,7 +2475,7 @@ window.Native.ready(function () {
   }
   function openPause() {
     if (G.screen !== 'play' || G.won || !pauseOv.hidden) return;
-    stopTut(false); cancelLane(); closeQueueSheet();
+    stopTut(false); cancelBeltDrag();
     pauseClock();
     pauseOv.hidden = false; sfx.pop();
     $('#btnResume').focus({ preventScroll: true });
@@ -2644,36 +2563,12 @@ window.Native.ready(function () {
   $('#buyNo').addEventListener('click', () => { el.buyOv.hidden = true; });
   el.buyOv.addEventListener('click', e => { if (e.target === el.buyOv) el.buyOv.hidden = true; });
   el.result.addEventListener('click', e => { if (e.target.closest('#btnResReplay')) { if (resReady) leaveResult(true); else leaveResult(false); return; } leaveResult(false); });
-  $('#btnHelp').addEventListener('click', () => { pauseOv.hidden = true; pauseClock(); stopTut(true); cancelLane(); el.helpOv.hidden = false; $('#btnStart').focus({ preventScroll: true }); });
+  $('#btnHelp').addEventListener('click', () => { pauseOv.hidden = true; pauseClock(); stopTut(true); cancelBeltDrag(); el.helpOv.hidden = false; $('#btnStart').focus({ preventScroll: true }); });
   $('#btnStart').addEventListener('click', () => { sfx.unlock(); el.helpOv.hidden = true; store.set('pj-seen-help', '1'); if (G.screen === 'play') { resumeClock(); scheduleTut(500); } });
   $('#btnTips').addEventListener('click', () => {
     resetTuts(); el.helpOv.hidden = true; scheduleTut(500);
     toast(TUT_AT[G.idx + 1] ? 'El ipuçları yeniden açıldı.' : 'El ipuçları yeniden açıldı: 1, 2, 4, 21, 36 ve 61. bölümlerde görünür.', 3200);
   });
-  el.btnQueue.addEventListener('click', () => { sfx.unlock(); openQueueSheet(); });
-  $('#queueClose').addEventListener('click', closeQueueSheet);
-  el.queueOv.addEventListener('click', e => { if (e.target === el.queueOv) closeQueueSheet(); });
-  el.belt.addEventListener('scroll', updateBeltFade, { passive: true });
-  /* swipe the dock to peek at what's coming: touch scrolls natively, mouse drags, wheel scrolls sideways */
-  (() => {
-    const b = el.belt; let pd = null;
-    b.addEventListener('pointerdown', e => {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('#headTray')) return;
-      pd = { x: e.clientX, left: b.scrollLeft, moved: false, id: e.pointerId };
-    });
-    window.addEventListener('pointermove', e => {
-      if (!pd || e.pointerId !== pd.id) return;
-      const dx = e.clientX - pd.x;
-      if (!pd.moved && Math.abs(dx) > 4) { pd.moved = true; b.classList.add('grabbing'); b.style.scrollSnapType = 'none'; }
-      if (pd.moved) b.scrollLeft = pd.left - dx;
-    });
-    const end = () => { if (!pd) return; if (pd.moved) { b.classList.remove('grabbing'); b.style.scrollSnapType = ''; } pd = null; };
-    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
-    b.addEventListener('wheel', e => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || b.scrollWidth <= b.clientWidth) return;
-      e.preventDefault(); b.scrollLeft += e.deltaY;
-    }, { passive: false });
-  })();
   $('#stamp').addEventListener('click', () => {
     const lv = G.level, n = lv.queue.filter(q => q.type === 'block').length;
     const gaps = lv.gapCount ? `${lv.gapCount} kare planlı boşluk bırakılarak` : 'tek boşluk bırakmadan';
@@ -2683,7 +2578,7 @@ window.Native.ready(function () {
   $('#fRestart').addEventListener('click', () => { closeFail(); loadLevel(G.idx); });
   $('#fClose').addEventListener('click', () => { closeFail(); toast('Vakum ya da Silkele ile yer açmayı dene.'); });
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { el.shakePick.hidden = true; el.buyOv.hidden = true; el.settingsOv.hidden = true; closeQueueSheet(); cancelLane(); if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); } }
+    if (e.key === 'Escape') { el.shakePick.hidden = true; el.buyOv.hidden = true; el.settingsOv.hidden = true; cancelBeltDrag(); if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); } }
     if (G.screen === 'play' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
   });
 
@@ -2691,12 +2586,12 @@ window.Native.ready(function () {
   function openFail(full) {
     if (G.failOpen) return;
     G.failOpen = true;
-    const head = G.queue[0];
-    PJA.levelFail({ reason: full ? 'full' : head && head.type === 'cap' ? 'lid_stuck' : 'no_entry' });
-    let txt = 'Sıradaki eşya hiçbir kapıdan giremiyor ve içeride kıpırdayabilen blok kalmadı.';
-    if (full) txt = 'Bavul doldu ama kuyrukta eşya kaldı. Havluları sıkıştırmak ya da Vakum kullanmak yer açar.';
-    else if (head && head.type === 'cap') txt = 'Kapak sırada ama takı kutusu yerine oturmuyor ve hiçbir eşya kıpırdayamıyor.';
-    else if (G.level.gapCount > 0) txt = 'Yer var ama dağınık: sıradaki eşya hiçbir kapıdan giremiyor ve içeride kıpırdayabilen eşya kalmadı.';
+    const fronts = G.belts.map(bl => bl.items[0]).filter(Boolean), lidsOnly = fronts.length > 0 && fronts.every(it => it.type === 'cap');
+    PJA.levelFail({ reason: full ? 'full' : lidsOnly ? 'lid_stuck' : 'no_entry' });
+    let txt = 'Bantların önündeki eşyaların hiçbiri bavula sığmıyor ve içeride kıpırdayabilen eşya kalmadı.';
+    if (full) txt = 'Bavul doldu ama bantlarda eşya kaldı. Havluları sıkıştırmak ya da Vakum kullanmak yer açar.';
+    else if (lidsOnly) txt = 'Bantlarda kapak sırada ama takı kutusu yerine oturmuyor ve hiçbir eşya kıpırdayamıyor.';
+    else if (G.level.gapCount > 0) txt = 'Yer var ama dağınık: bantların önündeki eşyaların hiçbiri sığmıyor ve içeride kıpırdayabilen eşya kalmadı.';
     failBase = txt; failNote = ''; adOffered.delete('fail_undo');
     renderFail();
     el.failOv.hidden = false; sfx.fail(); haptic([30, 60, 30]);
@@ -2754,7 +2649,7 @@ window.Native.ready(function () {
   }
   function winSequence() {
     if (G.won) return;
-    G.won = true; G.mode = 'idle'; G.selected = false; hideGhost(); closeFail(); el.shakePick.hidden = true; stopTut(false); cancelLane();
+    G.won = true; G.mode = 'idle'; cancelBeltDrag(); closeFail(); el.shakePick.hidden = true; stopTut(false);
     updateHUD();
     lock();
     const lid = buildLid(), zip = buildZipper(lid.OW, lid.OH);
@@ -2820,23 +2715,32 @@ window.Native.ready(function () {
      LEVEL LIFECYCLE
      ====================================================================== */
   let introTimer = 0, spikeTimer = 0;
+  /* level intros that talked about gates; the level book keeps its own text, these lines describe the belts */
+  const INTRO_NOW = {
+    1: 'Banttaki eşyayı tut, bavula sürükle ve bırak!',
+    4: 'Yeni: El konsolu 1×3. Uzun bir boşluk bul ya da kaydırarak aç.',
+    13: 'Bantların önündeki eşyalara bak: büyüklere yer bırak.',
+    25: 'Oklu eşyalar bavulda yalnızca ok yönünde kayar: doğru yere bırak.',
+    35: 'Az boşluk: her bandın önündeki eşyayı tartarak seç.',
+    64: 'Yeni: Organizer 2×3. Ona geniş bir boşluk sakla.'
+  };
+  const introOf = cfg => (cfg.n <= MAX_LEVEL && INTRO_NOW[cfg.n]) || cfg.intro;
   function loadLevel(i) {
-    stopTut(false); cancelLane(); closeQueueSheet();
+    stopTut(false); cancelBeltDrag();
     gsap.globalTimeline.clear();
     cancelAnimationFrame(confRaf); fctx.clearRect(0, 0, fx.width, fx.height);
     const lv = E.buildLevel(i);
     if (!lv) { toast('Bu bavul üretilemedi, sıradakine geçiliyor.'); if (i < 200) loadLevel(i + 1); return; }
     G.idx = i; G.level = lv;
     G.st = { W: lv.W, H: lv.H, gates: lv.gates, blocks: E.cloneBlocks(lv.initial) };
-    G.queue = lv.queue.slice(); G.undo = []; G.boost = Object.assign({}, BOOSTERS, lv.cfg.boosters || {});
+    G.belts = dealBelts(lv); G.undo = []; G.boost = Object.assign({}, BOOSTERS, lv.cfg.boosters || {});
     PJA.levelStart({ level: i + 1, tier: lv.cfg.tier, grid: lv.W + 'x' + lv.H, gaps: lv.gapCount, queue: lv.queue.length });
-    G.moves = 0; G.boostersUsed = 0; G.powerUsed = 0; G.t0 = null; G.nextId = 5000; G.mode = 'idle'; G.selected = false; G.busy = 0; G.won = false; G.adUndo = false;
-    lastHeadId = null; closeFail(); el.buyOv.hidden = true; el.shakePick.hidden = true; hideGhost();
+    G.moves = 0; G.boostersUsed = 0; G.powerUsed = 0; G.t0 = null; G.nextId = 5000; G.mode = 'idle'; G.busy = 0; G.won = false; G.adUndo = false;
+    closeFail(); el.buyOv.hidden = true; el.shakePick.hidden = true; hideMarks();
     root.rotation.set(0, 0, 0); root.position.set(0, 0, 0); root.scale.set(1, 1, 1);
     clearMeshes();
-    if (ghost) { root.remove(ghost.group); ghost = null; }
     buildSuitcase();
-    syncAll(false);
+    syncAll(false); syncConveyors();
     $('#lvlNum').textContent = String(i + 1);
     if ($('#hudTimer')) $('#hudTimer').textContent = '00:00';
     pauseOv.hidden = true;
@@ -2855,7 +2759,7 @@ window.Native.ready(function () {
     G.pauseAt = null;
     guide.mode = null; guide.prev = null; clearTimeout(guide.timer); clearTimeout(toastTimer); el.toast.classList.remove('show');
     /* the message line always keeps its slot in play, so the board never jumps when a hint appears */
-    if (lv.cfg.intro) setGuide(lv.cfg.intro, 'intro', null, (lv.cfg.tier === 'super' || lv.cfg.tier === 'hard') ? lv.cfg.tier : '');
+    if (introOf(lv.cfg)) setGuide(introOf(lv.cfg), 'intro', null, (lv.cfg.tier === 'super' || lv.cfg.tier === 'hard') ? lv.cfg.tier : '');
     else { el.guideText.textContent = ''; el.guideBanner.hidden = false; el.guideBanner.classList.add('gone'); }
     const sb = $('#spikeBanner'), sc = $('#spikeCard'), st = $('#spikeTitle'), ss = $('#spikeSub');
     if (sb && (tier === 'hard' || tier === 'super')) {
@@ -2868,7 +2772,7 @@ window.Native.ready(function () {
     } else if (sb) {
       sb.hidden = true;
     }
-    renderQueue(); updateHUD(); fitCamera();
+    updateHUD(); fitCamera();
     clearTimeout(introTimer);
     if (!REDUCED) {
       lock();
@@ -2902,20 +2806,13 @@ window.Native.ready(function () {
       const tvStr = mm + ':' + ss;
       if ($('#hudTimer').textContent !== tvStr) $('#hudTimer').textContent = tvStr;
     }
-    for (const v of gateViews) {
-      v.flash = Math.max(0, v.flash - dt * 2.2);
-      if (v.valid) {
-        v.tex.offset.x -= dt * (G.selected ? 1.6 : 0.85);
-        v.chevMat.opacity = 0.95;
-        v.mat.emissiveIntensity = (G.selected ? 0.22 : 0.1) + (G.selected ? 0.14 : 0.06) * Math.sin(t * 5) + v.flash * 0.5;
-      } else {
-        v.chevMat.opacity = 0.28 + v.flash * 0.5;
-        v.mat.emissiveIntensity = v.flash * 0.4;
-      }
+    /* the item waiting at each belt's front bobs gently: it is the one you can take */
+    if (!REDUCED) for (const v of convViews.values()) {
+      const f = v.front;
+      if (f && !f.busy) f.group.position.y = v.slot.y + 0.035 * (0.5 + 0.5 * Math.sin(t * 3.2 + v.phase));
     }
     if (halo && halo.visible) halo.material.opacity = 0.4 + 0.28 * Math.sin(t * 5);
     if (hero && hero.g.visible && !REDUCED) { hero.s.rotation.y = Math.sin(t * 0.55) * 0.34; hero.tag.rotation.z = Math.sin(t * 1.7) * 0.07; hero.ringM.emissiveIntensity = 0.25 + 0.15 * Math.sin(t * 2.4); }
-    if (emptyOverlay && emptyOverlay.visible) emptyOverlay.material.opacity = 0.55 + 0.3 * Math.sin(t * 4);
     if (tut.kind) {
       const ar = app.getBoundingClientRect(), cr = canvas.getBoundingClientRect(), s = toScreen(tut.p, ar, cr);
       tutEl.hand.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) scale(${(1 - 0.14 * tut.press).toFixed(3)})`;
@@ -2925,17 +2822,25 @@ window.Native.ready(function () {
         tutEl.path.setAttribute('d', `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${(a.x + (b.x - a.x) * k).toFixed(1)} ${(a.y + (b.y - a.y) * k).toFixed(1)}`);
         tutEl.path.style.opacity = tut.trailAlpha.toFixed(3);
       } else tutEl.path.style.opacity = '0';
-      if (!laneVis) setHoloAlpha(tut.fade);
-    } else if (laneVis) setHoloAlpha(0.72 + 0.28 * Math.sin(t * 6));
+      setHoloAlpha(tut.fade);
+    }
     renderer.render(scene, camera);
   }
 
   /* ---------- test hook: plays the generator's reference solution ---------- */
   window.__pj.pointerGrid = (x, y) => pointerGrid({ clientX: x, clientY: y });
-  window.__pj.refresh = () => { syncAll(false); renderQueue(); afterAction(); };
+  window.__pj.refresh = () => { syncAll(false); syncConveyors(); afterAction(); };
   window.__pj.save = () => save; window.__pj.showHome = (t) => showHome(t); window.__pj.enterPlay = i => enterPlay(i);
-  window.__pj.tut = tut; window.__pj.lane = () => lane; window.__pj.tryTut = tryTut; window.__pj.planTut = planTut; window.__pj.resetTuts = resetTuts; window.__pj.screenOfPoint = p => toScreen(p, app.getBoundingClientRect(), canvas.getBoundingClientRect());
+  window.__pj.tut = tut; window.__pj.tryTut = tryTut; window.__pj.planTut = planTut; window.__pj.resetTuts = resetTuts; window.__pj.screenOfPoint = p => toScreen(p, app.getBoundingClientRect(), canvas.getBoundingClientRect());
   window.__pj.openFail = full => openFail(full);
+  /* where a belt's waiting item is on screen (client px), for tests that drag it like a player */
+  window.__pj.slotScreen = side => {
+    const v = convViews.get(side); if (!v) return null;
+    const p = v.slot.clone(); root.localToWorld(p); p.project(camera);
+    const r = canvas.getBoundingClientRect();
+    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+  };
+  window.__pj.conveyors = () => G.belts.map(b => { const v = convViews.get(b.side); return { side: b.side, count: b.items.length, front: b.items[0] ? b.items[0].id : null, shown: v && v.front ? v.front.id : null, badge: v ? v.count : null }; });
   window.__pj.autoplay = function (speed, maxSteps) {
     speed = speed || 1;
     const sol = G.level.solution.slice(0, maxSteps || undefined);
@@ -2945,10 +2850,15 @@ window.Native.ready(function () {
       if (G.busy) { setTimeout(step, 40); return; }
       if (i >= sol.length) return;
       const a = sol[i++];
-      if (a.t === 'enter') { const item = G.queue[0]; const opt = E.entryOptions(G.st, item, G.st.gates[a.gi]).find(o => o.offset === a.offset); doEnter(item, a.gi, opt); }
+      /* an 'enter' drops the item from whichever belt holds it, on the cell where the gate entry would have landed it */
+      if (a.t === 'enter') {
+        const belt = G.belts.find(bl => bl.items[0] && bl.items[0].id === a.id), item = belt.items[0];
+        const opt = E.entryOptions(G.st, item, G.st.gates[a.gi]).find(o => o.offset === a.offset);
+        dropFromBelt(belt.side, opt.ex, opt.ey);
+      }
       else if (a.t === 'slide') { const b = E.blockById(G.st, a.id); commitSlide(b, a.to.x, a.to.y, true); afterAction(); }
       else if (a.t === 'compress') { const b = E.blockById(G.st, a.id); commitCompress(b, b.x, b.y, a.dir); afterAction(); }
-      else if (a.t === 'cap') placeCap();
+      else if (a.t === 'cap') dropFromBelt(G.belts.find(bl => bl.items[0] && bl.items[0].type === 'cap' && bl.items[0].baseId === a.baseId).side);
       setTimeout(step, 260 / speed);
     };
     setTimeout(step, 1200);
@@ -2956,7 +2866,7 @@ window.Native.ready(function () {
 
   /* ---------- boot ---------- */
   function start(data) {
-    PJA.setStats(() => ({ moves: G.moves, boostersUsed: G.boostersUsed, powerUsed: G.powerUsed, queueLeft: G.queue ? G.queue.length : null,
+    PJA.setStats(() => ({ moves: G.moves, boostersUsed: G.boostersUsed, powerUsed: G.powerUsed, queueLeft: G.st ? beltItems().length : null,
       fillPct: G.st ? Math.round(E.filledCount(G.st) / (G.st.W * G.st.H) * 100) : null }));
     setSoundIcon(); setHapticsIcon();
     deliverPurchases();                // anything paid for but not written before the app last closed, and the no-ads entitlement
@@ -2974,7 +2884,7 @@ window.Native.ready(function () {
     else if (data && data.screen === 'play' && typeof data.idx === 'number') enterPlay(data.idx);
     else showHome('home');
     const ro = new ResizeObserver(() => fitView()); ro.observe(app); ro.observe(el.hudBottom); ro.observe(el.hudTop); ro.observe(el.home);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { heroTagFor = 0; setHeroLevel(nextLevel()); fitView(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { heroTagFor = 0; setHeroLevel(nextLevel()); redrawBadges(); fitView(); });
     requestAnimationFrame(tick);
     app.classList.add('ready');
     Native.hideSplash();

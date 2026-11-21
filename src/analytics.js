@@ -73,7 +73,7 @@
 
   /* ---------- screen time (derived from what is visible) ---------- */
   const $ = id => document.getElementById(id);
-  const OVERLAYS = ['settingsOv', 'buyOv', 'helpOv', 'pauseOv', 'failOv', 'queueOv'];
+  const OVERLAYS = ['settingsOv', 'buyOv', 'helpOv', 'pauseOv', 'failOv'];
   function currentScreen() {
     const vis = id => { const n = $(id); return n && !n.hidden; };
     if (vis('result')) return 'result';
