@@ -1,6 +1,6 @@
 # Pack Jam: Zero Gap
 
-Color Block Jam / Unblock Me görsel diliyle, oynanışı tersine çevrilmiş 3D mobil bulmaca. Kuyrukta bekleyen seyahat eşyalarını bavulun kenar kapılarından içeri itip yerleştiriyorsun. Kuyruk bitince bavul kapanır. Bazı bavullarda boşluk hakkın var, **Zero Gap** bavullarında hiç yok.
+Color Block Jam / Unblock Me görsel diliyle, oynanışı tersine çevrilmiş 3D mobil bulmaca. Seyahat eşyaları bavulun dört yanındaki bantlarda bekliyor; bandın önündeki eşyayı tutup bavula sürükleyip bırakıyorsun. Bütün bantlar boşalınca bavul kapanır. Bazı bavullarda boşluk hakkın var, **Zero Gap** bavullarında hiç yok.
 
 Oynamak için `index.html` dosyasını tarayıcıda açman yeterli (Three.js r128, GSAP 3.12.5 ve fontlar CDN'den yüklenir). Ana sayfayı atlayıp belirli bir bölümü açmak için: `index.html?level=45`.
 
@@ -8,23 +8,24 @@ Oynamak için `index.html` dosyasını tarayıcıda açman yeterli (Three.js r12
 
 | | Eşya | Kod | Boyut | Kural |
 | --- | --- | --- | --- | --- |
-| <img src="assets/items/perfume.webp" width="56"> | Parfüm şişesi | `perfume` | 1×1 | Normal blok. Vakum'un ürettiği joker parfüm (altın renkli) ise kapı aramadan herhangi bir boş kareye bırakılır. |
-| <img src="assets/items/passport.webp" width="56"> | Pasaport cüzdanı | `passport` | 2×1 / 1×2 | Oklu olanlar sadece ok yönünde kayar ve o eksendeki kapılardan girer. |
-| <img src="assets/items/console.webp" width="56"> | El oyun konsolu | `console` | 3×1 / 1×3 | Uzun blok. Dar kapıdan sadece uzun yönüyle girer. Oklu olabilir. |
+| <img src="assets/items/perfume.webp" width="56"> | Parfüm şişesi | `perfume` | 1×1 | Normal blok. Vakum'un ürettiği joker parfüm (altın renkli) de bir bandın önüne gelir ve boş bir kareye bırakılır. |
+| <img src="assets/items/passport.webp" width="56"> | Pasaport cüzdanı | `passport` | 2×1 / 1×2 | Oklu olanlar bavulda sadece ok yönünde kayar. |
+| <img src="assets/items/console.webp" width="56"> | El oyun konsolu | `console` | 3×1 / 1×3 | Uzun blok. Oklu olabilir. |
 | <img src="assets/items/kit.webp" width="56"> | İlk yardım çantası | `kit` | 2×2 | Standart büyük kare. |
 | <img src="assets/items/organizer.webp" width="56"> | Kıyafet organizeri | `organizer` | 3×2 / 2×3 | Büyük hacimli eşya. Oklu olabilir. |
 | <img src="assets/items/towel.webp" width="56"> | Kemerli plaj havlusu | `towel` | 1×3 → 1×2 | Duvara ya da sert bir eşyaya itmeye devam edince büzüşür. Havlu havluyu sıkıştırmaz. |
-| <img src="assets/items/jewelry.webp" width="56"> <img src="assets/items/lid.webp" width="56"> | Takı kutusu ve şeffaf kapağı | `jewelry`, `lid` | 2×2 | Kutu hiçbir yöne kayamayacak şekilde oturunca kuyruktaki kapağı takılır ve kutu kilitlenir. |
+| <img src="assets/items/jewelry.webp" width="56"> <img src="assets/items/lid.webp" width="56"> | Takı kutusu ve şeffaf kapağı | `jewelry`, `lid` | 2×2 | Kutu hiçbir yöne kayamayacak şekilde oturunca bantta bekleyen kapağı kutunun üstüne sürüklenir, kutu kilitlenir. |
 | <img src="assets/items/divider.webp" width="56"> | Sabit bölme | `divider` | 1×1 | Hareket etmeyen engel. |
 
-Bavuldaki eşyalar bu tasarımlara göre Three.js'te modellenir; kuyruk tepsisinde ve yardım ekranında tasarımların kendisi (arka planı silinmiş haliyle) gösterilir. Tepsideki küçük kare ızgarası sıradaki eşyanın boyutunu ve yönünü, kesikli kare havlunun büzüşen hücresini gösterir.
+Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; yardım ekranında tasarımların kendisi (arka planı silinmiş haliyle) gösterilir.
 
 ### Kontroller
 
-- **Kapıya dokun** ya da sıradaki tepsiyi kapıya sürükle. Kapı tek şeritliyse eşya hemen girer.
-- **Geniş kapılar:** Eşyanın girebileceği birden fazla şerit varsa dokunduğunda eşya girmez. Kapı ağzında hayaleti, gideceği yer ve şerit noktaları belirir. Parmağını kapı boyunca kaydırıp bırakınca ya da aynı şeride tekrar dokununca eşya girer. Başka bir şeride dokunmak seçimi oraya taşır, kapı dışına dokunmak iptal eder.
-- **Kuyruk:** Bant yatayda kaydırılabilir ve kuyruğun tamamını sırayla gösterir. Sol üstteki **Kuyruk N** düğmesi bütün sırayı eşya adı ve boyutuyla bir listede açar.
-- **El ipuçları:** 1, 2, 4, 21, 36 ve 61. bölümlerde yeni bir mekanik açılınca bavulun üstünde yarı saydam bir el kısa bir gösterim yapar: kapıya dokunup şerit seçme (1), eşya kaydırma (2 ve 4), oklu eşyanın yalnızca ok yönünde kayması (21), havlunun duvara itilip büzüşmesi (36) ve şeffaf kapağın takı kutusuna oturması (61). Oyuncu herhangi bir yere dokununca el kaybolur ve 6 saniye hareketsizlikten sonra geri gelir. Gösterilen hamle bir kez yapılınca bir daha çıkmaz. Yardım ekranındaki "El ipuçlarını yeniden göster" düğmesi hepsini sıfırlar.
+- **Bantlar:** Bavulun dışında, bölümün kapısı olan her kenarda (üst, sağ, alt, sol) krem-altın kasalı bir bant var. Bandın üstündeki mavi rozet o bantta kaç eşya kaldığını gösterir; sadece öndeki eşya alınabilir. Boşalan bant soluklaşır.
+- **Sürükle ve bırak:** Bandın önündeki eşyayı tut ve bavulun üstüne sürükle. Dokunmatik ekranda eşya parmağın biraz üstünde durur. Sığdığı yerde eşya karelerin üstüne oturur ve kareler yeşil yanar; sığmadığı yerde kareler kırmızı yanar. Bırakınca eşya yerine oturur ve bant sıradakini öne getirir. Sığmayan yere ya da bavul dışına bırakılan eşya bandına geri döner.
+- **Banda dokunmak** o bantta kaç eşya kaldığını, öndeki ve arkasındaki eşyayı yazar.
+- **Kapak kısayolu:** Kapağı bantta bekleyen takı kutusu oturduysa kutuya dokunmak kapağı getirip takar.
+- **El ipuçları:** 1, 2, 4, 21, 36 ve 61. bölümlerde yeni bir mekanik açılınca bavulun üstünde yarı saydam bir el kısa bir gösterim yapar: eşyayı banttan bavula sürükleme (1), eşya kaydırma (2 ve 4), oklu eşyanın yalnızca ok yönünde kayması (21), havlunun duvara itilip büzüşmesi (36) ve şeffaf kapağın takı kutusuna oturması (61). Oyuncu herhangi bir yere dokununca el kaybolur ve 6 saniye hareketsizlikten sonra geri gelir. Gösterilen hamle bir kez yapılınca bir daha çıkmaz. Yardım ekranındaki "El ipuçlarını yeniden göster" düğmesi hepsini sıfırlar.
 
 ### Ana sayfa, yıldızlar ve jetonlar
 
@@ -50,7 +51,7 @@ Bir booster kullanımı tek işlemdir (`src/game.js`, `ECONOMY` bölümü): önc
 
 ## Esnek doluluk ve boşluk hakkı
 
-Kuyruktaki eşyaların toplam alanı sabittir, bu yüzden hedef doluluğun altında kalan kareler oyuncunun harcayabileceği bir **boşluk hakkıdır**. Arayüzdeki sayaç `boş kare − kalan kuyruk alanı` ile hesaplanır. Büzüştürülmeyen her havlu hakkından bir kare yer. Boşluklar kapı ağzında ya da dağınık kalırsa büyük eşyalar sığmaz ve "Out of Space!" ekranı gelir.
+Bantlardaki eşyaların toplam alanı sabittir, bu yüzden hedef doluluğun altında kalan kareler oyuncunun harcayabileceği bir **boşluk hakkıdır**. Arayüzdeki sayaç `boş kare − bütün bantlarda kalan eşyaların alanı` ile hesaplanır. Büzüştürülmeyen her havlu hakkından bir kare yer. Boşluklar dağınık kalırsa büyük eşyalar sığmaz; bantların önündeki hiçbir eşya sığmaz ve içeride kıpırdayan eşya kalmazsa "Out of Space!" ekranı gelir.
 
 ## 100 bölümlük eğri
 
@@ -58,14 +59,14 @@ Her onluk testere dişi ilerler: **x1–x2 ve x6–x7 ferah**, x3–x4 ve x8–x
 
 | Bölüm | Kutu | Boşluk hakkı (kare) | Yeni |
 | --- | --- | --- | --- |
-| 1–6 | 5×5 | 1–3: 6 · 4–6: 5 | 1: kapı; 2: kaydırma; 4: el konsolu |
+| 1–6 | 5×5 | 1–3: 6 · 4–6: 5 | 1: bantlar; 2: kaydırma; 4: el konsolu |
 | 7–10 | 6×6 | 7–9: 7 · 10: 4 | 7: kutu büyür |
-| 11–35 | 6×6 | ferah 8 · standart 5 · ZOR 2 · SÜPER ZOR 0 | 13: dar kapı; 15: ilk ZOR; 20: ilk Zero Gap; 21: oklu pasaport; 28: ilk sabit bölme; 31: oklu konsol; 35: üç kapılı ZOR |
+| 11–35 | 6×6 | ferah 8 · standart 5 · ZOR 2 · SÜPER ZOR 0 | 15: ilk ZOR; 20: ilk Zero Gap; 21: oklu pasaport; 28: ilk sabit bölme; 31: oklu konsol; 35: üç bantlı ZOR |
 | 36–60 | 6×7 | ferah 10 · standart 7 · ZOR 3 · SÜPER ZOR 0 | 36: plaj havlusu; 40: iki havlu |
 | 61–85 | 7×7 | ferah 12 · standart 9 · ZOR 3 · SÜPER ZOR 0 | 61: takı kutusu ve kapak; 64: organizer; 65: iki kutu |
 | 86–100 | 7×8 (90: 7×7) | ferah 14 · standart 10 · ZOR 3 · SÜPER ZOR 0 | Hepsi bir arada; 100: 20 eşyalık kuyruk |
 
-100. bölümden sonra sonsuz bölümler gelir: aynı testere dişi, sabit zorluk (iki havlu, iki kutu, iki bölme), önceden üretilmez. Bölüm başına değerler `levels.json` dosyasında; her bölümün ne kadar affedici olduğunu `node tools/simulate.js` ölçer (bkz. `docs/zorluk-egrisi-raporu.md`).
+100. bölümden sonra sonsuz bölümler gelir: aynı testere dişi, sabit zorluk (iki havlu, iki kutu, iki bölme), önceden üretilmez. Bölüm başına değerler `levels.json` dosyasında; her bölümün ne kadar affedici olduğunu `node tools/simulate.js` ölçer (bkz. `docs/zorluk-egrisi-raporu.md`). **Not:** `simulate.js` ve o rapor eski kapı kuralıyla ölçer. Bantlardan serbest bırakma, eşyanın kapıdan girip kayma şartını kaldırdığı için bölümleri belirgin biçimde kolaylaştırır; eğri bantlara göre henüz yeniden ayarlanmadı.
 
 ## Çözülebilirlik garantisi
 
@@ -77,6 +78,7 @@ Her bölüm tersine üretilir ve doğrulanır:
 4. Eşyalar oyunun kendi kurallarıyla kapılardan dışarı çıkarılır.
 5. Çıkarma sırasının tersi oyuncunun kuyruğu olur; şeffaf kapaklar, kutunun kalıcı olarak oturduğu ana yerleştirilir.
 6. Referans çözüm, gerçek kuyrukla oyun motorundan baştan sona yeniden oynatılır. Geçemeyen bölüm gösterilmez.
+7. Oyunda kuyruk sırayla bantlara dağıtılır (1. eşya ilk banda, 2. eşya ikinciye…). Her bant kuyruğun sırasını koruduğu ve bir eşya kapının bırakacağı yere doğrudan da bırakılabildiği için referans çözüm bantlardan da oynanır; bölüm çözülebilir kalır. Kapılar artık görünmez, yalnızca üreticide ve hangi kenarlarda bant olacağını seçmekte kullanılır.
 
 ## Geliştirme
 
@@ -91,7 +93,7 @@ src/ads.js            AdMob ödüllü ve geçiş reklamı, onay (UMP), takip izn
 src/iap.js            satın alma kapısı; bugün arkasında para almayan test mağazası var; web'de kapalı
 src/*.config.json     analitik, reklam ve satın alma ayarları (reklam ve satın alma yalnızca uygulama build'ine girer)
 src/page.html         HTML ve CSS
-src/icons.js          kuyruk ikonları (tools/make_icons.py yazar)
+src/icons.js          eşya ikonları, yardım ekranı için (tools/make_icons.py yazar)
 assets/items/         eşya tasarımlarının arka planı silinmiş halleri (512 px WebP)
 tools/bake.js         100 bölümü arar, doğrular, levels.baked.js ve levels.json yazar
 tools/simulate.js     her bölümü booster kullanmayan saf oyunculara oynatır; salt okunur, hiçbir şey yazmaz
