@@ -27,6 +27,7 @@ Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; 
 - **Biçim:** 90 derece keskin kenar yok. Ana gövdelerde 3-4 segmentli Bevel, küçük detaylarda 1-2 segment kullanılıyor; yumuşak gölgelendirme ve 35 derece Smooth by Angle uygulanıyor.
 - **Malzeme:** Doku yok, düz renk var. Plastikte pürüzlülük 0.22-0.30 ve clearcoat 0.4; metalde metallic 0.90 ve pürüzlülük 0.18.
 - **Bütçe:** Eşya başına 600-1.500 üçgen.
+- **Oyundaki renkler:** Renkler oyunun kendi ışığında ayarlandı; Blender önizlemeleri oyundan aydınlık olduğu için biraz açık görünür. Oyun bu dosyaları yüklerken malzemelere [`assets/3d/ingame.json`](assets/3d/ingame.json)'daki ayarları uygulamalı. Ortam yansıması plastikte 0.45, metalde 1.1, camda 1.3 olmalı (glTF bu değeri taşımıyor). three.js r128'de gerçek cam olmadığı için saydam parçalar `opacity = 1 − 0.65 × transmission` ile yarı saydam çizilmeli. Bu ayarlar olmadan renkler soluk görünür.
 
 | Eşya | Izgara | Üçgen |
 | --- | --- | --- |

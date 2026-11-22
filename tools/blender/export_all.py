@@ -1,5 +1,6 @@
-"""Build every Pack Jam 3D item, check it against the style rules, export assets/3d/<name>.glb
-and render a Cycles preview to assets/3d/preview/<name>.webp.
+"""Build every Pack Jam 3D item, check it against the style rules, export assets/3d/<name>.glb,
+render a Cycles preview to assets/3d/preview/<name>.webp and write assets/3d/ingame.json (the
+material settings the game should use for these files).
 
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
       --python tools/blender/export_all.py -- [--only perfume,joker] [--no-render] [--size 512]
@@ -54,6 +55,9 @@ def main():
         if opts["render"]:
             K.preview(os.path.join(OUT, "preview", name + ".webp"), size=opts["size"], samples=96)
         print(f"PJ_OK {name} {report['tris']} tris {report['size']}")
+    with open(os.path.join(OUT, "ingame.json"), "w") as f:
+        json.dump(K.INGAME, f, indent=2)
+        f.write("\n")
     print("PJ_SUMMARY " + json.dumps({n: {"tris": r["tris"], "size": r["size"], "ok": r["ok"]} for n, r in rows}))
     if failed:
         sys.exit(1)

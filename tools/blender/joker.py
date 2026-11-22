@@ -48,7 +48,7 @@ def sparkles():
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    glass = K.plastic("PJ_Joker_Glass", "#FFD23F", roughness=0.24, transmission=0.45)
+    glass = K.plastic("PJ_Joker_Glass", "#F5B324", roughness=0.24, transmission=0.25)
 
     body = K.box(-P.HALF, -P.HALF + P.LABEL_OUT, 0.0, P.HALF, P.HALF, P.BODY_H)
     K.add_part(root, coll, "body", body, glass, P.BODY_BEVEL, seg=4)

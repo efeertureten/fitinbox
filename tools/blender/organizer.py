@@ -32,10 +32,10 @@ WIN_W, WIN_D = 2.0, 1.16       # top window
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    teal = K.plastic("PJ_Organizer_Teal", "#38C4BB", roughness=0.28)
+    teal = K.plastic("PJ_Organizer_Teal", "#2AAEA5", roughness=0.28)
     # mesh is fabric, not plastic: matte, no coat (a glossy dark panel read as a glass screen)
-    mesh_m = K.material("PJ_Organizer_Mesh", "#237E83", roughness=0.6, coat=0.0)
-    strap = K.plastic("PJ_Organizer_Strap", "#1E8F88", roughness=0.30)
+    mesh_m = K.material("PJ_Organizer_Mesh", "#173F43", roughness=0.6, coat=0.0)
+    strap = K.plastic("PJ_Organizer_Strap", "#16807A", roughness=0.30)
 
     outline = [(x + XC, y) for x, y in K.rounded_rect(L, S, 0.38, seg=4)]
     body = K.prism(outline, 0.0, HEIGHT)

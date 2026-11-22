@@ -32,7 +32,7 @@ GLOBE = (-0.44, -0.02)                        # emblem centre on the top cover (
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    cover = K.plastic("PJ_Passport_Navy", "#1E35B5", roughness=0.28)
+    cover = K.plastic("PJ_Passport_Navy", "#172482", roughness=0.28)
     pages = K.plastic("PJ_Paper", "#FFF4DE", roughness=0.30)
     outline = K.rounded_rect(L, S, COVER_R, seg=4)
 

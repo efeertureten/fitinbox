@@ -38,7 +38,7 @@ CAP_Z = HEIGHT - CAP_R       # top of the cap touches 1.10
 
 def palette():
     return {
-        "glass": K.plastic("PJ_Perfume_Glass", "#FF6F8E", roughness=0.24, transmission=0.45),
+        "glass": K.plastic("PJ_Perfume_Glass", "#FF4A6E", roughness=0.24, transmission=0.25),
         "label": K.plastic("PJ_Label_Cream", "#FFF1D9", roughness=0.28),
         "gold": K.metal("PJ_Gold", "#FFC95C", anisotropic=0.5),
         "cap": K.plastic("PJ_Cap_GoldGlass", "#FFD36E", roughness=0.22, transmission=0.6),

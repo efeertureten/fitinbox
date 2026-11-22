@@ -32,7 +32,7 @@ Q = INNER / 4                  # bay centre offset
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    purple = K.plastic("PJ_Jewelry_Purple", "#A55BE6", roughness=0.26)
+    purple = K.plastic("PJ_Jewelry_Purple", "#9A4BE0", roughness=0.26)
     velvet = K.plastic("PJ_Velvet", "#6A2DBE", roughness=0.30)
     velvet_dark = K.plastic("PJ_Velvet_Dark", "#4F1F9A", roughness=0.30)
     gem = K.plastic("PJ_Gem_Blue", "#3FE0FF", roughness=0.22)

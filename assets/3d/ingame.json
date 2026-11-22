@@ -1,0 +1,9 @@
+{
+  "envMapIntensity": {
+    "plastic": 0.45,
+    "metal": 1.1,
+    "glass": 1.3
+  },
+  "opacityFromTransmission": 0.65,
+  "note": "Materials with transmission > 0: transparent = true, depthWrite = false, opacity = 1 - opacityFromTransmission * transmission, transmission = 0. metal = metalness > 0.5, glass = had transmission, plastic = everything else."
+}

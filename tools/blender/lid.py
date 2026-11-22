@@ -28,7 +28,7 @@ FRAME_IN = W - 0.18            # inner opening
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    glass = K.plastic("PJ_Lid_Glass", "#DDF3FF", roughness=0.22, transmission=0.85)
+    glass = K.plastic("PJ_Lid_Glass", "#CFEFFF", roughness=0.22, transmission=0.95)
 
     frame, fo, fi = K.frame(W, W, 0.26, FRAME_IN, FRAME_IN, 0.17, 0.0, HEIGHT, seg=4)
     K.set_bevel_weight(frame, K.loop_at(fo, HEIGHT), 1.0)

@@ -24,6 +24,17 @@ TRI_RANGE = (600, 1500)
 COAT = 0.4
 STUDIO = "PJ_Studio"
 
+# How the game (three.js r128) should treat these GLBs so the colours read as designed there.
+# glTF has no envMapIntensity and r128 has no real transmission, so these live outside the files;
+# export_all.py writes them to assets/3d/ingame.json.
+INGAME = {
+    "envMapIntensity": {"plastic": 0.45, "metal": 1.1, "glass": 1.3},
+    "opacityFromTransmission": 0.65,
+    "note": "Materials with transmission > 0: transparent = true, depthWrite = false, "
+            "opacity = 1 - opacityFromTransmission * transmission, transmission = 0. "
+            "metal = metalness > 0.5, glass = had transmission, plastic = everything else.",
+}
+
 
 # ---------------------------------------------------------------- colours / materials
 

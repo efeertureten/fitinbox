@@ -34,7 +34,7 @@ def raised(outline, z0, z1, bevel_w):
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    body_m = K.plastic("PJ_Console_Orange", "#FF9A3C", roughness=0.26)
+    body_m = K.plastic("PJ_Console_Orange", "#F27A12", roughness=0.26)
     screen_m = K.plastic("PJ_Screen_Blue", "#2F86F5", roughness=0.22)
     btn_a = K.plastic("PJ_Button_Coral", "#FF5C7A", roughness=0.24)
     btn_b = K.plastic("PJ_Button_Teal", "#35CFC6", roughness=0.24)

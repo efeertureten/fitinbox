@@ -47,8 +47,8 @@ def hazard_plate(size, z0, z1, stripe=0.105):
 def build(clean=True):
     root, coll = K.start_item(NAME, clean)
     shared = K.palette()
-    slate = K.plastic("PJ_Slate", "#3E4960", roughness=0.28)
-    slate_top = K.plastic("PJ_Slate_Light", "#56647F", roughness=0.28)
+    slate = K.plastic("PJ_Slate", "#2F384B", roughness=0.28)
+    slate_top = K.plastic("PJ_Slate_Light", "#414D66", roughness=0.28)
     yellow = K.plastic("PJ_Hazard_Yellow", "#FFD234", roughness=0.26)
 
     base_out = K.rounded_rect(W, W, 0.15, seg=4)
