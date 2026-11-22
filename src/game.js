@@ -20,7 +20,13 @@ window.Native.ready(function () {
      item floats at. Portrait phones run out of width first, so the left and right housings are shallower. */
   const CONV = { gap: 0.14, top: 0.06, hover: 0.62 };
   const convDims = side => (side === 'left' || side === 'right' ? { D: 1.18, bd: 0.8, over: 0.1 } : { D: 1.46, bd: 1.0, over: 0.18 });
-  const BOOSTERS = { undo: 5, vac: 2, shake: 2 };
+  const BOOSTERS = { undo: 5, vac: 2, freeze: 1 };
+  /* every level runs against a clock. It starts on the first move and the limit comes from the level itself:
+     base + per item on the belts + per slide the solution needs on top of the drops, times the tier, plus a
+     learning bonus on the first levels and on levels with a hand tip. Zaman Dondur stops it for TIME.freeze
+     seconds; when it runs out the level is lost unless the player buys TIME.extra more seconds. */
+  const TIME = { base: 15, perItem: 5, perSlide: 3, tier: { easy: 1, normal: 1.1, hard: 1.2, super: 1.3 }, learn: 30, tip: 15,
+    warn: 10, freeze: 15, extra: 30 };
 
   const ITEM_NAME = { perfume: 'parfüm', passport: 'pasaport', console: 'konsol', towel: 'havlu', kit: 'ilk yardım', jewelry: 'takı kutusu', organizer: 'organizer', lid: 'şeffaf kapak', joker: 'joker', divider: 'sabit bölme' };
   const ITEM_H = { perfume: 0.5, joker: 0.5, passport: 0.34, console: 0.3, towel: 0.72, kit: 0.52, jewelry: 0.42, organizer: 0.6, divider: 0.435 };
@@ -36,7 +42,9 @@ window.Native.ready(function () {
   const G = {
     idx: 0, level: null, st: null, belts: [], undo: [], boost: Object.assign({}, BOOSTERS),
     moves: 0, boostersUsed: 0, powerUsed: 0, t0: null, screen: 'home', nextId: 5000, mode: 'idle', busy: 0, won: false, failOpen: false,
-    adUndo: false   // this level's one ad-paid undo has been used
+    adUndo: false,  // this level's one ad-paid undo has been used
+    /* the clock, in ms of play (pauses left out): the limit, frozen time already spent, the running freeze, out of time */
+    limitMs: 0, frozenMs: 0, freezeAt: null, timeUp: false, adTime: false, extraTime: 0
   };
   const beltOf = side => G.belts.find(b => b.side === side) || null;
   const beltItems = () => G.belts.reduce((all, b) => all.concat(b.items), []);
@@ -90,7 +98,11 @@ window.Native.ready(function () {
       pop() { tone(620, 0.08, 'triangle', 0.16, 980); },
       deny() { tone(230, 0.08, 'square', 0.05); tone(180, 0.12, 'square', 0.05, null, 0.09); },
       snap() { tone(1500, 0.035, 'square', 0.06); tone(880, 0.1, 'sine', 0.2, 1320, 0.02); },
-      rattle() { for (let i = 0; i < 8; i++) { tone(100 + Math.random() * 140, 0.06, 'sine', 0.2, 60, i * 0.05); noise(0.04, 'lowpass', 1700, 500, 0.12, 0.8, i * 0.05); } },
+      tick(hot) { tone(hot ? 1480 : 1040, 0.045, 'square', hot ? 0.06 : 0.04); noise(0.02, 'highpass', 4200, null, 0.05); },
+      freeze() { [2093, 2637, 3136, 4186, 3520].forEach((f, i) => tone(f, 0.3, 'sine', 0.06, f * 0.98, i * 0.045)); noise(0.7, 'highpass', 6500, null, 0.07, 1); noise(0.45, 'bandpass', 900, 4200, 0.12, 1.2); },
+      thaw() { noise(0.18, 'bandpass', 3200, 900, 0.14, 2); tone(1600, 0.14, 'triangle', 0.06, 760, 0.05); },
+      timeUp() { for (let i = 0; i < 3; i++) tone(880, 0.09, 'square', 0.05, null, i * 0.13); tone(392, 0.22, 'triangle', 0.18, 360, 0.42); tone(294, 0.42, 'triangle', 0.18, 250, 0.62); },
+      extra() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, null, i * 0.06)); },
       zip(dur) { const n = 30; for (let i = 0; i < n; i++) noise(0.012, 'highpass', 2600, null, 0.2, 1, Math.pow(i / n, 0.85) * dur); },
       thump() { tone(88, 0.32, 'sine', 0.55, 42); noise(0.14, 'lowpass', 900, 140, 0.32); },
       win() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.28, 'triangle', 0.2, null, i * 0.11)); },
@@ -1041,8 +1053,8 @@ window.Native.ready(function () {
      ====================================================================== */
   const el = {
     fillBar: $('#fillBar'), fillPct: $('#fillPct'), fillCells: $('#fillCells'),
-    nUndo: $('#nUndo'), nVac: $('#nVac'), nShake: $('#nShake'), bUndo: $('#bUndo'), bVac: $('#bVac'), bShake: $('#bShake'),
-    toast: $('#toast'), failOv: $('#failOv'), helpOv: $('#helpOv'), shakePick: $('#shakePick'),
+    nUndo: $('#nUndo'), nVac: $('#nVac'), nFreeze: $('#nFreeze'), bUndo: $('#bUndo'), bVac: $('#bVac'), bFreeze: $('#bFreeze'),
+    toast: $('#toast'), failOv: $('#failOv'), helpOv: $('#helpOv'), timeOv: $('#timeOv'), timer: $('#hudTimer'), clockPill: $('#centerStatusPill'), frost: $('#frostFx'),
     hudTop: $('#hudTop'), hudBottom: $('#hudBottom'), btnSound: $('#setSound'), btnHaptics: $('#setHaptics'), fillTarget: $('#fillTarget'), gapChip: $('#gapChip'),
     home: $('#home'), homeTop: $('#homeTop'), homeCta: $('#homeCta'), tabbar: $('#tabbar'), panelShop: $('#panelShop'), panelMap: $('#panelMap'),
     btnChest: $('#btnChest'), result: $('#result'), buyOv: $('#buyOv'), settingsOv: $('#settingsOv')
@@ -1100,13 +1112,14 @@ window.Native.ready(function () {
     el.gapChip.classList.toggle('tight', !zero && budget <= 1);
     el.gapChip.innerHTML = boss ? '<b>ZERO GAP</b>' : `Boşluk <b>${Math.max(0, budget)}</b>`;
     const hc = $('#hudCoins'); if (hc) hc.textContent = save.coins;
-    for (const [k, badge, btn] of [['undo', el.nUndo, el.bUndo], ['vac', el.nVac, el.bVac], ['shake', el.nShake, el.bShake]]) {
+    for (const [k, badge, btn] of [['undo', el.nUndo, el.bUndo], ['vac', el.nVac, el.bVac], ['freeze', el.nFreeze, el.bFreeze]]) {
       const left = boostLeft(k);
       badge.textContent = left > 0 ? left : '+';
       badge.classList.toggle('buy', left <= 0);
       btn.setAttribute('aria-disabled', String(k === 'undo' ? (!G.undo.length) : false));
     }
     el.bVac.classList.toggle('armed', G.mode === 'vacuum');
+    el.bFreeze.classList.toggle('iced', G.freezeAt != null);
     updateHalo();
     if (G.moves >= 3) { if (guide.mode === 'intro') fadeGuide(400); else if (guide.prev && guide.prev.mode === 'intro') guide.prev = null; }
   }
@@ -1430,7 +1443,7 @@ window.Native.ready(function () {
     return true;
   }
 
-  /* the three boosters below go through useBooster (ECONOMY): board rule → stock → spend + this effect, in one pass */
+  /* every booster goes through useBooster (ECONOMY): board rule → stock → spend + its effect, in one pass */
   function tryVacuum(b) { useBooster('vac', b, s => vacuumBlock(b, s)); }
   function vacuumBlock(b, s) {
     pushUndo();
@@ -1457,33 +1470,123 @@ window.Native.ready(function () {
     syncConveyor(belt.side, 'pop'); updateHUD(); afterAction();
   }
 
-  function doShake(dirName) {
-    el.shakePick.hidden = true;
-    if (!useBooster('shake', dirName, plan => shakeBoard(plan.vec, plan.blocks))) { G.mode = 'idle'; updateHUD(); }
+  /* ---------- the clock: counts down in ms of play. Pauses, open cards, ads and Zaman Dondur hold it ---------- */
+  const FREEZE_MS = TIME.freeze * 1000;
+  const timerOff = () => window.__pjNoTimer === true;   // the end-to-end tests switch the time-out off outside their clock checks
+  const playMs = () => (G.t0 ? Math.max(0, (G.pauseAt != null ? G.pauseAt : performance.now()) - G.t0) : 0);
+  const freezeLeft = () => (G.freezeAt == null ? 0 : Math.max(0, FREEZE_MS - (playMs() - G.freezeAt)));
+  function timeLeft() {
+    const e = playMs(), fz = G.freezeAt == null ? 0 : Math.min(FREEZE_MS, e - G.freezeAt);
+    return G.limitMs - (e - G.frozenMs - fz);
   }
-  function shakeBoard(vec, pressed) {
-    pushUndo();
-    const before = new Map(G.st.blocks.map(b => [b.id, { x: b.x, y: b.y }]));
-    G.st.blocks = pressed;
-    G.moves++; G.mode = 'idle';
+  /* the level's limit in ms. A slide right after its own item came in is folded into the drop (items turn corners),
+     so only the other slides count on top of one drop per item */
+  function timeLimit(lv) {
+    let chain = null, slides = 0;
+    for (const a of lv.solution) {
+      if (a.t === 'enter') { chain = a.id; continue; }
+      if (a.id !== chain) { slides++; chain = null; }
+    }
+    const n = lv.cfg.n, raw = (TIME.base + TIME.perItem * lv.queue.length + TIME.perSlide * slides) * (TIME.tier[lv.cfg.tier] || 1);
+    return (Math.ceil(raw / 5) * 5 + (n <= 3 ? TIME.learn : TUT_AT[n] ? TIME.tip : 0)) * 1000;
+  }
+  const fmtClock = ms => { const sec = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+  const clockHeld = () => G.timeUp || !pauseOv.hidden || !el.helpOv.hidden || !el.failOv.hidden || !el.buyOv.hidden || !!(txOpen && txOpen.startsWith('ad:'));
+  let shownSec = -1;
+  /* once a frame in play: hold or run the clock, end a freeze, redraw the label once a second, run out */
+  function stepClock() {
+    if (clockHeld()) pauseClock(); else resumeClock();
+    if (G.freezeAt != null) {
+      const fl = freezeLeft();
+      if (fl <= 0) thawTime(); else { el.clockPill.style.setProperty('--fz', (fl / FREEZE_MS).toFixed(3)); el.frost.classList.toggle('ending', fl < 3000); }
+    }
+    const left = timeLeft(), sec = Math.max(0, Math.ceil(left / 1000));
+    if (sec !== shownSec) {
+      el.timer.textContent = fmtClock(left);
+      const hot = !timerOff() && !!G.t0 && G.freezeAt == null && !G.timeUp && sec <= TIME.warn;
+      el.clockPill.classList.toggle('warn', hot);
+      el.bFreeze.classList.toggle('nudge', hot && sec > 0);
+      if (hot && sec > 0 && shownSec > sec && G.pauseAt == null) {
+        el.clockPill.classList.remove('beat'); void el.clockPill.offsetWidth; el.clockPill.classList.add('beat');
+        sfx.tick(sec <= 5); if (sec <= 3) haptic(4);
+      }
+      shownSec = sec;
+    }
+    /* an item still landing gets to finish: the last drop can still close the suitcase */
+    if (G.t0 && !G.timeUp && left <= 0 && !G.busy && G.pauseAt == null && !timerOff()) timeUp();
+  }
+  function freezeTime() {
+    G.freezeAt = playMs(); shownSec = -1;
+    el.clockPill.classList.add('frozen'); el.clockPill.style.setProperty('--fz', '1');
+    el.frost.classList.remove('ending'); el.frost.classList.add('on');
+    sfx.freeze(); haptic(20);
+    if (!REDUCED) gsap.fromTo(el.clockPill, { scale: 1.18 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1,0.45)', clearProps: 'transform' });
+    toast(`Zaman donduruldu: ${TIME.freeze} saniye!`, 2200, 'win');
     updateHUD();
-    lock(); sfx.rattle(); haptic([15, 30, 15, 30, 15]);
-    const tl = gsap.timeline({ onComplete: () => { unlock(); afterAction(); } });
-    if (!REDUCED) {
-      tl.to(root.rotation, { z: 0.035, duration: 0.05, yoyo: true, repeat: 5, ease: 'sine.inOut' }, 0)
-        .to(root.position, { x: vec[0] * 0.18, z: vec[1] * 0.18, duration: 0.06, yoyo: true, repeat: 5, ease: 'sine.inOut' }, 0)
-        .add(() => { root.rotation.z = 0; root.position.set(0, 0, 0); });
-    }
-    const ax = vec[0] ? 'x' : 'y', sign = vec[0] || vec[1];
-    let k = 0;
-    const list = G.st.blocks.slice().sort((a, b) => sign > 0 ? (ax === 'x' ? (b.x + b.w) - (a.x + a.w) : (b.y + b.h) - (a.y + a.h)) : (ax === 'x' ? a.x - b.x : a.y - b.y));
-    for (const b of list) {
-      const was = before.get(b.id); if (!was || (was.x === b.x && was.y === b.y)) continue;
-      const m = ensureMesh(b), t = blockCenter(b), d = Math.abs(was.x - b.x) + Math.abs(was.y - b.y);
-      if (REDUCED) { m.group.position.copy(t); continue; }
-      tl.to(m.group.position, { x: t.x, z: t.z, duration: 0.12 + d * 0.05, ease: 'power3.in', onComplete: () => { squash(m.group, ax, 0.8); sfx.thock(1 + Math.random() * 0.3); } }, 0.32 + k * 0.05);
-      k++;
-    }
+  }
+  function thawTime(quiet) {
+    if (G.freezeAt == null) return;
+    G.frozenMs += Math.min(FREEZE_MS, playMs() - G.freezeAt);
+    G.freezeAt = null; shownSec = -1;
+    el.clockPill.classList.remove('frozen'); el.frost.classList.remove('on', 'ending');
+    if (!quiet) { sfx.thaw(); toast('Buz çözüldü: zaman yeniden akıyor!', 1800); }
+    updateHUD();
+  }
+  function cancelBlockDrag() {
+    if (!drag) return;
+    const d = drag; drag = null;
+    canvas.classList.remove('grabbing');
+    try { canvas.releasePointerCapture(d.pid); } catch (err) { /* ignore */ }
+    const b = E.blockById(G.st, d.id), m = b && meshes.get(b.id);
+    if (!m) return;
+    unfollow(m.group);
+    const t = blockCenter(b);
+    if (REDUCED) { m.group.position.copy(t); m.group.scale.set(1, 1, 1); return; }
+    gsap.to(m.group.position, { x: t.x, y: 0, z: t.z, duration: 0.24, ease: 'power2.out' });
+    gsap.to(m.group.scale, { x: 1, y: 1, z: 1, duration: 0.24, ease: 'power2.out' });
+  }
+  /* out of time: whatever is in the hand goes back, the board closes, the card offers more time */
+  let timeNote = '';
+  function timeUp() {
+    G.timeUp = true; G.mode = 'idle';
+    cancelBeltDrag(); cancelBlockDrag(); stopTut(false); closeFail(); hideMarks();
+    el.buyOv.hidden = true;
+    pauseClock();
+    PJA.levelFail({ reason: 'time', extra_time: G.extraTime });
+    timeNote = ''; adOffered.delete('time_extra');
+    renderTimeUp();
+    el.timeOv.hidden = false; el.clockPill.classList.add('out'); el.bFreeze.classList.remove('nudge');
+    sfx.timeUp(); haptic([30, 60, 30]);
+    toast('Süre doldu!', 4000);
+    if (!REDUCED) gsap.fromTo(root.position, { x: 0 }, { x: 0.1, duration: 0.05, yoyo: true, repeat: 5, ease: 'sine.inOut', onComplete: () => { root.position.x = 0; } });
+    updateHUD();
+  }
+  function renderTimeUp() {
+    const left = beltItems().length, total = G.st.W * G.st.H, pct = Math.round(E.filledCount(G.st) / total * 100), can = save.coins >= PRICES.time;
+    const near = left <= 3 || pct >= 80;
+    $('#timeText').textContent = timeNote || (near ? 'Çok az kaldı! ' : '') + `Bavul %${pct} dolu, bantlarda ${left} eşya kaldı.` +
+      (can ? ` ${TIME.extra} saniye daha al, kaldığın yerden devam et.` : ` Ek süre ${PRICES.time} jeton, sende ${save.coins} var.`);
+    const b = $('#tBuy'); b.disabled = !can;
+    b.innerHTML = `<span class="tb-main">+${TIME.extra} sn</span><span class="tb-price">${coinSVG(18)}${PRICES.time} jeton</span>`;
+    adButton($('#tAd'), 'time_extra', !G.adTime && Ads.canOffer(G.idx + 1), `Reklam izle: +${TIME.extra} sn`);
+  }
+  /* paidBy 'ad': once a level a rewarded ad pays for it, otherwise coins */
+  function buyTime(paidBy) {
+    const done = transact('time', () => {
+      if (!G.timeUp || G.won) return false;
+      if (paidBy === 'ad') G.adTime = true;
+      else if (save.coins < PRICES.time) { sfx.deny(); return false; } else { save.coins -= PRICES.time; persist(); }
+      G.limitMs = (G.limitMs - timeLeft()) + TIME.extra * 1000;   // the time used so far, plus the extra seconds
+      G.timeUp = false; G.extraTime++;
+      tell(() => PJA.track('time_extra', { source: paidBy || 'coins', price: paidBy === 'ad' ? 0 : PRICES.time, level: G.idx + 1, n: G.extraTime }));
+      return true;
+    }, BUY_COOLDOWN_MS);
+    if (!done) return false;
+    el.timeOv.hidden = true; el.clockPill.classList.remove('out'); shownSec = -1;
+    sfx.extra(); haptic(15);
+    toast(`+${TIME.extra} saniye! Bavulu kapat.`, 2200, 'win');
+    updateHUD(); scheduleTut(800);
+    return true;
   }
 
   /* paidBy 'ad': a rewarded ad paid for this one, so no booster is spent */
@@ -1689,7 +1792,7 @@ window.Native.ready(function () {
     sfx.unlock();
     if (G.screen !== 'play') return;
     if (tut.kind) stopTut(true);
-    if (G.won || G.busy || drag || bdrag) return;
+    if (G.won || G.busy || G.timeUp || drag || bdrag) return;
     const gp = pointerGrid(e), b = pickBlock(e);
     if (G.mode === 'vacuum') {
       if (b) tryVacuum(b); else { G.mode = 'idle'; updateHUD(); toast('Vakum iptal edildi.'); }
@@ -1826,7 +1929,7 @@ window.Native.ready(function () {
   function scheduleTut(ms) { clearTimeout(tut.timer); tut.timer = setTimeout(tryTut, Math.max(ms, tut.quietUntil - performance.now())); }
   function tutBlocked() {
     return G.screen !== 'play' || G.won || G.busy > 0 || !!drag || !!bdrag || G.mode !== 'idle' || !el.helpOv.hidden || !el.buyOv.hidden || !el.settingsOv.hidden || !($('#pauseOv') && $('#pauseOv').hidden) ||
-      !el.failOv.hidden || !el.shakePick.hidden;
+      !el.failOv.hidden || !el.timeOv.hidden;
   }
   function tryTut() {
     if (tut.kind) return;
@@ -2023,8 +2126,8 @@ window.Native.ready(function () {
      META — progress save, stars, coins, home screen, result screen
      ====================================================================== */
   const SAVE_KEY = 'pj-save-v1';
-  const PRICES = { undo: 30, vac: 60, shake: 50 };
-  const BOOST_NAME = { undo: 'Geri Al', vac: 'Vakum', shake: 'Silkele' };
+  const PRICES = { undo: 30, vac: 60, freeze: 50, time: 60 };   // time: TIME.extra more seconds once the clock ran out
+  const BOOST_NAME = { undo: 'Geri Al', vac: 'Vakum', freeze: 'Zaman Dondur' };
   const CHEST_EVERY = 15, MAX_LEVEL = 100;
   const PHASES = [
     { n: 1, from: 1, to: 15, name: 'Temel Yerleşim' }, { n: 2, from: 16, to: 35, name: 'İlk Boşluklar' },
@@ -2049,13 +2152,14 @@ window.Native.ready(function () {
     };
     const e = (s.extras && typeof s.extras === 'object') ? s.extras : {};
     return { stars: levels(s.stars, 1, 3), best: levels(s.best, 1, 1e9), coins: whole(s.coins, 0, 9999999),
-      extras: { undo: whole(e.undo, 0, 9999), vac: whole(e.vac, 0, 9999), shake: whole(e.shake, 0, 9999) },
+      /* Zaman Dondur took Silkele's slot: spares bought as Silkele carry over one for one */
+      extras: { undo: whole(e.undo, 0, 9999), vac: whole(e.vac, 0, 9999), freeze: whole(e.freeze != null ? e.freeze : e.shake, 0, 9999) },
       chests: whole(s.chests, 0, 100000), unlocked: whole(s.unlocked, 1, 100000),
       iapSeen: Array.isArray(s.iapSeen) ? s.iapSeen.filter(x => typeof x === 'string').slice(-50) : [] };   // purchases already written (see grantPurchase)
   }
   function saveSum(s) {
     const stars = Object.keys(s.stars).sort((a, b) => a - b).map(k => k + ':' + s.stars[k]).join(',');
-    const text = ['v1', s.coins, s.extras.undo, s.extras.vac, s.extras.shake, s.chests, s.unlocked, stars].join('|');
+    const text = ['v1', s.coins, s.extras.undo, s.extras.vac, s.extras.freeze, s.chests, s.unlocked, stars].join('|');   // same slot Silkele had, so old checksums still match
     let h = 0x811C9DC5;                                   // FNV-1a
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(16).padStart(8, '0');
@@ -2113,7 +2217,7 @@ window.Native.ready(function () {
   const boostLeft = k => G.boost[k] + (save.extras[k] || 0);
   const stockOf = k => (G.boost[k] > 0 ? 'free' : save.extras[k] > 0 ? 'owned' : null);
   const vacuumable = b => !b.fixed && !b.sock && !b.base && !b.capped && b.w * b.h > 1;
-  /* 1. board rules. arg is the block to vacuum or the direction to shake; without it: "can this booster be armed at all?" */
+  /* 1. board rules. arg is the block to vacuum; without it: "can this booster be armed at all?" */
   const BOARD_RULE = {
     undo: () => (G.undo.length ? { ok: true } : { ok: false, why: 'Geri alınacak hamle yok.', ms: 2000 }),
     vac(b) {
@@ -2122,22 +2226,21 @@ window.Native.ready(function () {
       const plan = E.shrinkInfo(b);
       return plan ? { ok: true, plan } : { ok: false, why: 'Bu eşya zaten en küçük boyutta.' };
     },
-    shake(dirName) {
-      if (!dirName) return { ok: true };
-      const vec = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dirName];
-      const trial = { W: G.st.W, H: G.st.H, gates: G.st.gates, blocks: E.cloneBlocks(G.st.blocks) };
-      return E.pressAll(trial, vec) ? { ok: true, plan: { vec, blocks: trial.blocks } } : { ok: false, why: 'Bu yönde kapanacak boşluk yok. Booster harcanmadı.', ms: 2400 };
+    freeze() {
+      if (!G.t0) return { ok: false, why: 'Süre ilk hamlende başlar: şimdi dondurmaya gerek yok.', ms: 2400 };
+      return G.freezeAt == null ? { ok: true } : { ok: false, why: 'Zaman zaten donmuş.', ms: 1800 };
     }
   };
   function canUse(k, arg) {
-    if (G.screen !== 'play' || G.busy || G.won) return { ok: false };   // the board is moving or closed: nothing to say
+    /* the board is moving or closed: nothing to say. Freezing touches no item, so it works while one is still landing */
+    if (G.screen !== 'play' || G.won || G.timeUp || (G.busy && k !== 'freeze')) return { ok: false };
     return BOARD_RULE[k](arg);
   }
   function refuse(can) {
     if (can.why) { toast(can.why, can.ms || 2200, 'warn'); sfx.deny(); }
     if (can.wiggle != null) wiggle(can.wiggle);
   }
-  /* steps 1 and 2 for a booster that needs a target first (vacuum: a block, shake: a direction); nothing is spent yet */
+  /* steps 1 and 2 for a booster that needs a target first (vacuum: a block); nothing is spent yet */
   function armBooster(k) {
     const can = canUse(k);
     if (!can.ok) { refuse(can); return false; }
@@ -2181,7 +2284,7 @@ window.Native.ready(function () {
     persist();
     return { coins, prev, first };
   }
-  function resetSave() { Object.assign(save, { stars: {}, best: {}, coins: 50, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 1 }); persist(); }
+  function resetSave() { Object.assign(save, { stars: {}, best: {}, coins: 50, extras: { undo: 0, vac: 0, freeze: 0 }, chests: 0, unlocked: 1 }); persist(); }
   /* a purchase from src/iap.js. Its id goes into the same save as its coins, so one purchase can never pay twice,
      however often the store hands it over again. Answers true once it is written. */
   function grantPurchase(p) {
@@ -2221,7 +2324,7 @@ window.Native.ready(function () {
     btn.innerHTML = `${AD_ICO}<span>${label}</span>`;
     if (!adOffered.has(placement)) { adOffered.add(placement); Ads.offer(placement); }
   }
-  function refreshAdOffers() { if (!el.buyOv.hidden && buyKind) renderBuy(); if (!el.failOv.hidden) renderFail(); }
+  function refreshAdOffers() { if (!el.buyOv.hidden && buyKind) renderBuy(); if (!el.failOv.hidden) renderFail(); if (!el.timeOv.hidden) renderTimeUp(); }
   Ads.onChange(refreshAdOffers);
   function watchAd(placement, onReward, onNoReward) {
     if (txOpen) return;
@@ -2252,7 +2355,7 @@ window.Native.ready(function () {
   }
   const CHEST_SVG = `<svg viewBox="0 0 80 70" aria-hidden="true"><path d="M8 30h64v30a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6z" fill="#8B4A22"/><path d="M8 30a32 18 0 0 1 64 0z" fill="#B0602C"/><g class="lid"><path d="M8 30a32 18 0 0 1 64 0z" fill="#B0602C"/><path d="M14 27a26 13 0 0 1 52 0" fill="none" stroke="#D98A4A" stroke-width="3"/></g><rect x="8" y="28" width="64" height="6" fill="#F2B53A"/><rect x="18" y="14" width="6" height="52" fill="#F2B53A"/><rect x="56" y="14" width="6" height="52" fill="#F2B53A"/><rect x="31" y="30" width="18" height="18" rx="4" fill="#FFD84A" stroke="#B87A12" stroke-width="2.5"/><path d="M40 34.5l1.9 3.8 4.2.6-3 2.9.7 4.2-3.8-2-3.8 2 .7-4.2-3-2.9 4.2-.6z" fill="#B87A12"/></svg>`;
   function boosterOrb(k) {
-    const src = document.querySelector({ undo: '#bUndo', vac: '#bVac', shake: '#bShake' }[k]);
+    const src = document.querySelector({ undo: '#bUndo', vac: '#bVac', freeze: '#bFreeze' }[k]);
     return src ? src.querySelector('.orb').outerHTML.replace('class="orb"', `class="orb" style="--b:${src.style.getPropertyValue('--b')};--bd:${src.style.getPropertyValue('--bd')}"`) : '';
   }
   function animateCount(node, from, to, ms) {
@@ -2422,7 +2525,7 @@ window.Native.ready(function () {
     opts = opts || {};
     G.screen = 'home';
     stopTut(false); cancelBeltDrag(); closeFail();
-    el.helpOv.hidden = true; el.shakePick.hidden = true; el.result.hidden = true;
+    el.helpOv.hidden = true; el.timeOv.hidden = true; el.result.hidden = true; el.frost.classList.remove('on', 'ending');
     gsap.killTweensOf(root.position); root.visible = false;
     el.hudTop.hidden = true; el.hudBottom.hidden = true; el.home.hidden = false;
     setHeroLevel(nextLevel()); hero.g.visible = false;   /* ana ekran artık 2D sahne resmi kullanıyor (#homeArt) */
@@ -2473,8 +2576,8 @@ window.Native.ready(function () {
   }
   function renderShop() {
     $('#shopCoins').innerHTML = `${coinSVG(22)} <b>${save.coins}</b>`;
-    const desc = { undo: 'Son hamleyi geri alır.', vac: 'Bir eşyayı bir boy küçültür, boşluğa joker parfüm verir.', shake: 'Bavulu sallar, eşyaları bir yöne presler.' };
-    $('#shopList').innerHTML = ['undo', 'vac', 'shake'].map(k => `<li class="shop-item">${boosterOrb(k)}<div class="si-txt"><b>${BOOST_NAME[k]}</b><span>${desc[k]}</span><small>Yedek: ${save.extras[k]}</small></div><button class="buy-btn" type="button" data-buy="${k}"${save.coins < PRICES[k] ? ' disabled' : ''}>${coinSVG(20)}<span>${PRICES[k]}</span></button></li>`).join('');
+    const desc = { undo: 'Son hamleyi geri alır.', vac: 'Bir eşyayı bir boy küçültür, boşluğa joker parfüm verir.', freeze: `Süreyi ${TIME.freeze} saniye durdurur.` };
+    $('#shopList').innerHTML = ['undo', 'vac', 'freeze'].map(k => `<li class="shop-item">${boosterOrb(k)}<div class="si-txt"><b>${BOOST_NAME[k]}</b><span>${desc[k]}</span><small>Yedek: ${save.extras[k]}</small></div><button class="buy-btn" type="button" data-buy="${k}"${save.coins < PRICES[k] ? ' disabled' : ''}>${coinSVG(20)}<span>${PRICES[k]}</span></button></li>`).join('');
     /* real-money items: only where src/iap.js has a store (never on the web); the price text comes from that store */
     const items = IAP.products();
     $('#iapBox').hidden = !items.length;
@@ -2508,7 +2611,7 @@ window.Native.ready(function () {
   function openChest() {
     const ch = chestState();
     if (!ch.ready) { toast(`Sandık ${CHEST_EVERY} yıldızda açılır. ${CHEST_EVERY - ch.into} yıldız kaldı.`); sfx.deny(); return; }
-    const before = save.coins, k = ['undo', 'vac', 'shake'][save.chests % 3];
+    const before = save.coins, k = ['undo', 'vac', 'freeze'][save.chests % 3];
     if (!payChest(k)) return;
     tell(() => PJA.chest({ chest_no: save.chests, kind: k, stars: allStars() }));
     sfx.win(); haptic(30);
@@ -2526,15 +2629,16 @@ window.Native.ready(function () {
     const n = G.idx + 1, par = G.level.solution.length, target = Math.ceil(par * 1.1) + 1;
     const goals = [
       { ok: true, text: 'Bavulu kapat', val: '' },
-      { ok: G.powerUsed === 0, text: 'Vakum ve Silkele kullanma', val: G.powerUsed ? `${G.powerUsed} kez` : '' },
+      { ok: G.powerUsed === 0, text: 'Vakum ve Zaman Dondur kullanma', val: G.powerUsed ? `${G.powerUsed} kez` : '' },
       { ok: G.moves <= target, text: `En fazla ${target} hamle`, val: `${G.moves} hamle` }
     ];
     const stars = goals.filter(g => g.ok).length;
     const coinsBefore = save.coins;
     const { coins, prev, first } = payLevel(n, stars, G.moves);
     store.set('pj-level', String(save.unlocked - 1));
-    const secs = G.t0 ? (performance.now() - G.t0) / 1000 : 0;
-    PJA.levelWin({ stars, coins, first_clear: first, par_moves: target, clock_sec: Math.round(secs) });
+    const secs = playMs() / 1000;
+    PJA.levelWin({ stars, coins, first_clear: first, par_moves: target, clock_sec: Math.round(secs),
+      time_limit: Math.round(G.limitMs / 1000), time_left: Math.max(0, Math.round(timeLeft() / 1000)), extra_time: G.extraTime });
     Ads.levelDone(n);
     const total = G.st.W * G.st.H, pct = Math.round(E.filledCount(G.st) / total * 100), zero = G.level.gapCount === 0;
     $('#resTitle').textContent = stars === 3 ? 'Muhteşem!' : stars === 2 ? 'Harika!' : 'Paketlendi!';
@@ -2606,21 +2710,17 @@ window.Native.ready(function () {
     G.mode = 'vacuum'; closeFail(); updateHUD();
     toast('Vakum hazır: küçültmek istediğin eşyaya dokun.', 2600); sfx.pop();
   });
-  el.bShake.addEventListener('click', () => {
-    sfx.unlock();
-    if (G.busy || G.won) return;
-    stopTut(true); cancelBeltDrag();
-    if (!armBooster('shake')) return;
-    G.mode = 'idle'; closeFail(); updateHUD();
-    el.shakePick.hidden = false; sfx.pop();
-    const first = el.shakePick.querySelector('button[data-dir]'); if (first) first.focus({ preventScroll: true });
+  el.bFreeze.addEventListener('click', () => {
+    sfx.unlock(); stopTut(true);
+    if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); }
+    useBooster('freeze', null, freezeTime);
   });
-  el.shakePick.addEventListener('click', e => {
-    const btn = e.target.closest('button');
-    if (!btn) { if (e.target === el.shakePick) el.shakePick.hidden = true; return; }
-    if (btn.id === 'shakeCancel') { el.shakePick.hidden = true; return; }
-    if (btn.dataset.dir) doShake(btn.dataset.dir);
+  $('#tBuy').addEventListener('click', () => { sfx.unlock(); buyTime(); });
+  $('#tAd').addEventListener('click', () => {
+    if (G.adTime) return;
+    watchAd('time_extra', () => { buyTime('ad'); }, note => { timeNote = note; renderTimeUp(); });
   });
+  $('#tRestart').addEventListener('click', () => { sfx.unlock(); el.timeOv.hidden = true; loadLevel(G.idx); });
   $('#btnRestart').addEventListener('click', () => { sfx.unlock(); if (G.won && G.busy) return; loadLevel(G.idx); toast('Bölüm yeniden başladı.', 1600); });
   el.btnSound.addEventListener('click', () => { sfx.unlock(); sfx.setMuted(!sfx.muted); setSoundIcon(); });
   el.btnHaptics.addEventListener('click', () => { sfx.unlock(); hapticsOn = !hapticsOn; store.set('pj-haptics', hapticsOn ? '1' : '0'); setHapticsIcon(); haptic(15); });
@@ -2647,7 +2747,7 @@ window.Native.ready(function () {
   pauseOv.addEventListener('click', e => { if (e.target === pauseOv) closePause(); });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || G.screen !== 'play') return;
-    if (!pauseOv.hidden) closePause(); else if (el.helpOv.hidden && el.buyOv.hidden && el.failOv.hidden) openPause();
+    if (!pauseOv.hidden) closePause(); else if (el.helpOv.hidden && el.buyOv.hidden && el.failOv.hidden && el.timeOv.hidden) openPause();
   });
   /* a rewarded ad covers the page, and iOS reports that as the page being hidden. It is not the player leaving:
      watchAd already holds the clock and the sound, and a pause card would sit on top of the reward when the ad closes */
@@ -2735,15 +2835,15 @@ window.Native.ready(function () {
   });
   $('#fUndo').addEventListener('click', () => { doUndo(); });
   $('#fRestart').addEventListener('click', () => { closeFail(); loadLevel(G.idx); });
-  $('#fClose').addEventListener('click', () => { closeFail(); toast('Vakum ya da Silkele ile yer açmayı dene.'); });
+  $('#fClose').addEventListener('click', () => { closeFail(); toast('Vakum ya da Geri Al ile yer açmayı dene.'); });
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { el.shakePick.hidden = true; el.buyOv.hidden = true; el.settingsOv.hidden = true; cancelBeltDrag(); if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); } }
+    if (e.key === 'Escape') { el.buyOv.hidden = true; el.settingsOv.hidden = true; cancelBeltDrag(); if (G.mode === 'vacuum') { G.mode = 'idle'; updateHUD(); } }
     if (G.screen === 'play' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
   });
 
   let failBase = '', failNote = '';
   function openFail(full) {
-    if (G.failOpen) return;
+    if (G.failOpen || G.timeUp) return;
     G.failOpen = true;
     const fronts = G.belts.map(bl => bl.items[0]).filter(Boolean), lidsOnly = fronts.length > 0 && fronts.every(it => it.type === 'cap');
     PJA.levelFail({ reason: full ? 'full' : lidsOnly ? 'lid_stuck' : 'no_entry' });
@@ -2808,14 +2908,17 @@ window.Native.ready(function () {
   }
   function winSequence() {
     if (G.won) return;
-    G.won = true; G.mode = 'idle'; cancelBeltDrag(); closeFail(); el.shakePick.hidden = true; stopTut(false);
+    const close = !timerOff() && !!G.t0 && timeLeft() <= TIME.warn * 1000;   // closed in the last seconds
+    G.won = true; G.mode = 'idle'; cancelBeltDrag(); closeFail(); stopTut(false);
+    thawTime(true); pauseClock();                                            // the clock stops where the suitcase closed
+    el.clockPill.classList.remove('warn', 'beat'); el.bFreeze.classList.remove('nudge');
     updateHUD();
     lock();
     const lid = buildLid(), zip = buildZipper(lid.OW, lid.OH);
     lid.pivot.rotation.x = -1.95;
     const groups = Array.from(meshes.values()).map(m => m.group);
     const tl = gsap.timeline({ onComplete: () => { unlock(); setTimeout(showResult, REDUCED ? 0 : 900); } });
-    tl.add(() => { sfx.win(); toast((G.level.gapCount === 0 ? 'PERFECT PACK!' : 'PACKED!') + ' Kutu kapanıyor…', 1600, 'win'); }, 0.1)
+    tl.add(() => { sfx.win(); toast((close ? 'KIL PAYI! ' : '') + (G.level.gapCount === 0 ? 'PERFECT PACK!' : 'PACKED!') + ' Kutu kapanıyor…', 1600, 'win'); }, 0.1)
       .to(lid.mats, { opacity: (i) => i === 0 ? 0.5 : 0.95, duration: 0.3 }, 0.2)
       .to(lid.pivot.rotation, { x: 0, duration: REDUCED ? 0.01 : 0.62, ease: 'power2.in' }, 0.3)
       .add(() => {
@@ -2874,9 +2977,12 @@ window.Native.ready(function () {
      LEVEL LIFECYCLE
      ====================================================================== */
   let introTimer = 0, spikeTimer = 0;
-  /* level intros that talked about gates; the level book keeps its own text, these lines describe the belts */
+  /* level intros that talked about gates; the level book keeps its own text, these lines describe the belts.
+     3 and 5 had none: they introduce the clock and Zaman Dondur */
   const INTRO_NOW = {
     1: 'Eşyalar bandın kapısından girer: tut ve yolu açık bir yere sürükle!',
+    3: 'Saate dikkat: süre ilk hamlende başlar, bitmeden bavulu kapat!',
+    5: 'Süre azalınca Zaman Dondur ile saati 15 saniye durdur.',
     4: 'Yeni: El konsolu 1×3. Uzun bir boşluk bul ya da kaydırarak aç.',
     13: 'Bantların önündeki eşyalara bak: büyüklere yer bırak.',
     25: 'Oklu eşyalar bavulda yalnızca ok yönünde kayar: doğru yere bırak.',
@@ -2892,16 +2998,20 @@ window.Native.ready(function () {
     if (!lv) { toast('Bu bavul üretilemedi, sıradakine geçiliyor.'); if (i < 200) loadLevel(i + 1); return; }
     G.idx = i; G.level = lv;
     G.st = { W: lv.W, H: lv.H, gates: lv.gates, blocks: E.cloneBlocks(lv.initial) };
-    G.belts = dealBelts(lv); G.undo = []; G.boost = Object.assign({}, BOOSTERS, lv.cfg.boosters || {});
+    /* the level book still lists a Silkele allowance (src/levels.js is not edited): Zaman Dondur has its own */
+    const lb = lv.cfg.boosters || {};
+    G.belts = dealBelts(lv); G.undo = []; G.boost = { undo: lb.undo != null ? lb.undo : BOOSTERS.undo, vac: lb.vac != null ? lb.vac : BOOSTERS.vac, freeze: BOOSTERS.freeze };
     PJA.levelStart({ level: i + 1, tier: lv.cfg.tier, grid: lv.W + 'x' + lv.H, gaps: lv.gapCount, queue: lv.queue.length });
     G.moves = 0; G.boostersUsed = 0; G.powerUsed = 0; G.t0 = null; G.nextId = 5000; G.mode = 'idle'; G.busy = 0; G.won = false; G.adUndo = false;
-    closeFail(); el.buyOv.hidden = true; el.shakePick.hidden = true; hideMarks();
+    closeFail(); el.buyOv.hidden = true; el.timeOv.hidden = true; hideMarks();
+    G.limitMs = timeLimit(lv); G.frozenMs = 0; G.freezeAt = null; G.timeUp = false; G.adTime = false; G.extraTime = 0; shownSec = -1;
+    el.clockPill.classList.remove('frozen', 'warn', 'beat', 'out'); el.frost.classList.remove('on', 'ending'); el.bFreeze.classList.remove('nudge');
     root.rotation.set(0, 0, 0); root.position.set(0, 0, 0); root.scale.set(1, 1, 1);
     clearMeshes();
     buildSuitcase();
     syncAll(false); syncConveyors();
     $('#lvlNum').textContent = String(i + 1);
-    if ($('#hudTimer')) $('#hudTimer').textContent = '00:00';
+    el.timer.textContent = fmtClock(G.limitMs);
     pauseOv.hidden = true;
     $('#lvlName').textContent = lv.cfg.name;
     $('#lvlCode').textContent = lv.cfg.code;
@@ -2959,14 +3069,9 @@ window.Native.ready(function () {
     requestAnimationFrame(tick);
     const dt = Math.min(0.05, (now - last) / 1000), t = now / 1000; last = now;
     PJA.frame();
-    if (G.screen === 'play' && !G.won && $('#hudTimer')) {
-      const sec = G.t0 ? Math.max(0, Math.floor(((G.pauseAt || now) - G.t0) / 1000)) : 0;
-      const mm = String(Math.floor(sec / 60)).padStart(2, '0'), ss = String(sec % 60).padStart(2, '0');
-      const tvStr = mm + ':' + ss;
-      if ($('#hudTimer').textContent !== tvStr) $('#hudTimer').textContent = tvStr;
-    }
-    /* the item waiting at each belt's front bobs gently: it is the one you can take */
-    if (!REDUCED) for (const v of convViews.values()) {
+    if (G.screen === 'play' && !G.won) stepClock();
+    /* the item waiting at each belt's front bobs gently: it is the one you can take (frozen time holds it still) */
+    if (!REDUCED && G.freezeAt == null) for (const v of convViews.values()) {
       const f = v.front;
       if (f && !f.busy) f.group.position.y = v.slot.y + 0.035 * (0.5 + 0.5 * Math.sin(t * 3.2 + v.phase));
     }
@@ -2993,6 +3098,11 @@ window.Native.ready(function () {
   window.__pj.save = () => save; window.__pj.showHome = (t) => showHome(t); window.__pj.enterPlay = i => enterPlay(i);
   window.__pj.tut = tut; window.__pj.tryTut = tryTut; window.__pj.planTut = planTut; window.__pj.resetTuts = resetTuts; window.__pj.screenOfPoint = p => toScreen(p, app.getBoundingClientRect(), canvas.getBoundingClientRect());
   window.__pj.openFail = full => openFail(full);
+  /* the clock: limit and time left in ms, the freeze, out of time; clockSkip moves play time on by ms */
+  window.__pj.clock = () => ({ limit: G.limitMs, left: timeLeft(), frozen: G.freezeAt != null, freezeLeft: freezeLeft(), up: G.timeUp,
+    held: clockHeld(), running: !!G.t0 && G.pauseAt == null, extra: G.extraTime, label: el.timer.textContent });
+  window.__pj.clockSkip = ms => { if (G.t0) G.t0 -= ms; };
+  window.__pj.timeLimit = i => timeLimit(E.buildLevel(i)) / 1000;
   /* where a belt's waiting item is on screen (client px), for tests that drag it like a player */
   window.__pj.slotScreen = side => {
     const v = convViews.get(side); if (!v) return null;

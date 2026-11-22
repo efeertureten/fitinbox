@@ -22,7 +22,7 @@ const CDN_PROBE = 'https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.j
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const PHONES = { se: { width: 375, height: 667 }, i15: { width: 393, height: 852 }, max: { width: 440, height: 956 } };
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
-const SAVED = { stars: { 1: 3, 2: 2 }, best: { 1: 9 }, coins: 777, extras: { undo: 1, vac: 0, shake: 0 }, chests: 0, unlocked: 7 };
+const SAVED = { stars: { 1: 3, 2: 2 }, best: { 1: 9 }, coins: 777, extras: { undo: 1, vac: 0, freeze: 0 }, chests: 0, unlocked: 7 };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const note = s => console.log('     ' + s);
@@ -164,6 +164,7 @@ function fakeSwift(seed, opts) {
 }
 /* same order as CapacitorBridge: globals, bridge, then each plugin */
 const initScript = (seed, opts, base) => [
+  opts.timer ? '' : 'window.__pjNoTimer = true;',   // the level clock never runs out outside the [T1] checks
   fakeSwift(seed, opts),
   `window.Capacitor = { DEBUG: true, isLoggingEnabled: true, Plugins: {} }; window.WEBVIEW_SERVER_URL = '${base}';`,
   BRIDGE,
@@ -531,6 +532,7 @@ async function runEngine(engine) {
   s = await p.evaluate(() => { __pj.resetTuts(); const plan = __pj.planTut('drop'); return { plan: plan && { type: plan.type, side: plan.side }, help: document.getElementById('helpOv').textContent }; });
   check('1. bölümün el ipucu banttan sürüklemeyi gösteriyor', !!s.plan && s.plan.type === 'drop' && !!s.plan.side, s.plan);
   check('Nasıl Oynanır bantları ve kapıdan girip yolu açık yere gitme kuralını anlatıyor', /bant/i.test(s.help) && /kapıdan girer/i.test(s.help) && /atlayamaz/i.test(s.help), s.help.slice(0, 200));
+  check('Nasıl Oynanır süreyi ve Zaman Dondur\'u anlatıyor', /süresi/.test(s.help) && /ilk hamlende başlar/.test(s.help) && /Zaman Dondur/.test(s.help) && !/Silkele/.test(s.help), s.help.slice(0, 200));
   /* every level of the book: dealt onto belts, the reference solution always finds the item it needs at the front of
      the belt behind the gate it uses (the engine already proves that gate entry is a clear straight path) */
   s = await p.evaluate(() => {
@@ -645,17 +647,18 @@ async function runEngine(engine) {
   check('oyun yine açılıyor', s.screen === 'home' && s.coins === 50, s);
   await ctx.close();
 
-  section('[10] Silkele ve havlu');
+  section('[10] Zaman Dondur ve havlu');
   ctx = await newContext();
   p = await launch(ctx, { seed: { 'pj-seen-help': '1' } });
   await p.evaluate(() => { __pj.enterPlay(0); });
   await playReady(p); await sleep(300);
+  await p.evaluate(() => { __pj.autoplay(8, 1); });
+  await p.waitForFunction(() => __pj.G.undo.length >= 1 && __pj.G.busy === 0, null, { timeout: 30000 });
   await clearCalls(p);
-  await p.tap('#bShake'); await sleep(350);
-  const dirBtn = await p.$('#shakePick button[data-dir]');
-  if (dirBtn) { await dirBtn.tap(); await sleep(1600); }
+  await p.tap('#bFreeze'); await sleep(350);
   calls = await callsOf(p);
-  check('Silkele WARNING', calls.includes('notification:WARNING'), calls);
+  s = await p.evaluate(() => ({ frozen: __pj.clock().frozen, left: __pj.G.boost.freeze, shake: !!document.getElementById('bShake') || !!document.getElementById('shakePick') }));
+  check('Zaman Dondur: MEDIUM titreşim, süre durdu, Silkele düğmesi yok', calls.includes('impact:MEDIUM') && s.frozen && s.left === 0 && !s.shake, { calls, s });
   await clean(p); await ctx.close();
   ctx = await newContext();
   p = await launch(ctx, { seed: { 'pj-seen-help': '1' } });
@@ -685,7 +688,7 @@ async function runEngine(engine) {
     check(`${vp.width}×${vp.height} ana ekran sığıyor`, !s.over && s.off.length === 0, s);
     await p.screenshot({ path: path.join(out, `ana-${name}.png`) });
     await p.evaluate(() => { __pj.enterPlay(6); }); await sleep(900);
-    s = await fits(p, ['#btnPause', '#bUndo', '#bVac', '#bShake']);
+    s = await fits(p, ['#btnPause', '#bUndo', '#bVac', '#bFreeze', '#centerStatusPill']);
     check(`${vp.width}×${vp.height} bölüm ekranı sığıyor`, !s.over && s.off.length === 0, s);
     s = await p.evaluate(() => {
       const top = document.getElementById('hudTop').getBoundingClientRect().bottom, bot = document.getElementById('hudBottom').getBoundingClientRect().top;
@@ -892,7 +895,7 @@ async function runEngine(engine) {
   await clean(p); await ctx.close();
 
   /* ---------- ads in the game: real taps on the offers ---------- */
-  const BROKE = { stars: {}, best: {}, coins: 0, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 12 };
+  const BROKE = { stars: {}, best: {}, coins: 0, extras: { undo: 0, vac: 0, freeze: 0 }, chests: 0, unlocked: 12 };
   const seedFor = (save, extra) => Object.assign({ 'pj-seen-help': '1', 'pj-save-v1': JSON.stringify(save) }, extra || {});
   const shown = (page, sels) => page.evaluate(list => Object.fromEntries(list.map(sel => {
     const n = document.querySelector(sel); return [sel, !!n && !n.hidden && n.getBoundingClientRect().width > 0];
@@ -972,8 +975,8 @@ async function runEngine(engine) {
   s = await adEvents(p);
   check('olaylar: ad_offer, ad_shown, ad_completed (false sonra true)', ['ad_offer:booster_vac', 'ad_shown:booster_vac', 'ad_completed:booster_vac:false', 'ad_completed:booster_vac:true'].every(x => s.includes(x)) && s.filter(x => x === 'ad_offer:booster_vac').length === 1, s);
   await p.evaluate(() => { __pj.save().coins = 500; });
-  await outOf(p, 'shake');
-  await p.tap('#bShake'); await sleep(250);
+  await outOf(p, 'freeze');
+  await p.tap('#bFreeze'); await sleep(250);
   s = Object.assign(await shown(p, ['#buyOv', '#buyAd']), { ok: await p.isDisabled('#buyOk') });
   check('jeton yetiyorsa reklam teklifi yok, jetonla alım açık', s['#buyOv'] === true && s['#buyAd'] === false && s.ok === false, s);
   await p.tap('#buyNo'); await sleep(150);
@@ -1064,11 +1067,109 @@ async function runEngine(engine) {
   await clean(p, '375×667 reklam ekranlarında'); await ctx.close();
 
   /* ---------- economy: one transaction at a time ---------- */
-  const BANK = { stars: {}, best: {}, coins: 200, extras: { undo: 1, vac: 1, shake: 1 }, chests: 0, unlocked: 12 };
+  const BANK = { stars: {}, best: {}, coins: 200, extras: { undo: 1, vac: 1, freeze: 1 }, chests: 0, unlocked: 12 };
   const eco = page => page.evaluate(() => ({ coins: __pj.save().coins, extras: Object.assign({}, __pj.save().extras), boost: Object.assign({}, __pj.G.boost),
     undo: __pj.G.undo.length, moves: __pj.G.moves, used: __pj.G.boostersUsed, mode: __pj.G.mode, busy: __pj.G.busy }));
   const uses = page => page.evaluate(() => PJA.events().filter(e => e.name === 'booster_use').map(e => e.props.kind + ':' + e.props.source));
   const storedExtras = page => page.evaluate(() => JSON.parse(window.__native.prefs.get('pj-save-v1') || '{"extras":{}}').extras);
+
+  section('[T1] Süre limiti, Zaman Dondur ve süre dolunca');
+  /* the checksum the game wrote while Zaman Dondur's slot still held Silkele's spares */
+  const oldSum = sv => {
+    const stars = Object.keys(sv.stars).sort((x, y) => x - y).map(k => k + ':' + sv.stars[k]).join(',');
+    const text = ['v1', sv.coins, sv.extras.undo, sv.extras.vac, sv.extras.shake, sv.chests, sv.unlocked, stars].join('|');
+    let h = 0x811C9DC5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  };
+  const OLD = { stars: { 1: 3 }, best: {}, coins: 100, extras: { undo: 0, vac: 0, shake: 2 }, chests: 0, unlocked: 12 };
+  const clock = page => page.evaluate(() => __pj.clock());
+  const pillHas = (page, k) => page.evaluate(c => document.getElementById('centerStatusPill').classList.contains(c), k);
+  ctx = await newContext();
+  p = await launch(ctx, { seed: seedFor(OLD, { 'pj-save-checksum': oldSum(OLD) }), opts: { timer: true } });
+  s = await p.evaluate(() => ({ extras: __pj.save().extras, ev: PJA.events().filter(e => e.name === 'save_integrity').length }));
+  check('eski kayıttaki 2 Silkele yedeği 2 Zaman Dondur oldu, imza hâlâ geçerli', s.extras.freeze === 2 && !('shake' in s.extras) && s.ev === 0, s);
+  s = await p.evaluate(() => { const out = []; for (let i = 0; i < 100; i++) out.push(__pj.timeLimit(i)); return out; });
+  check('100 bölümün hepsinin süresi var: 45–240 sn, 5\'in katı, ilk bölümler cömert', s.every(v => v >= 45 && v <= 240 && v % 5 === 0) && s[0] >= 60, s);
+  await sleep(900);                         // the ad SDK starts on the home screen for a level-12 player
+  await p.evaluate(() => { __pj.enterPlay(6); });
+  await playReady(p); await sleep(300);
+  let c0 = await clock(p);
+  const lim = await p.evaluate(() => __pj.timeLimit(6));
+  check('7. bölüm sayacı tam süreyle başlıyor, ilk hamleye kadar durmuş', c0.limit === lim * 1000 && c0.left === c0.limit && !c0.running && c0.label === `${Math.floor(lim / 60)}:${String(lim % 60).padStart(2, '0')}`, { c0, lim });
+  await sleep(1100);
+  check('hamle yokken süre akmıyor', (await clock(p)).left === c0.limit);
+  await p.tap('#bFreeze'); await sleep(250);
+  s = Object.assign(await clock(p), await p.evaluate(() => ({ boost: __pj.G.boost.freeze, extras: __pj.save().extras.freeze, note: document.getElementById('guideText').textContent, buy: !document.getElementById('buyOv').hidden })));
+  check('ilk hamleden önce Zaman Dondur harcanmıyor, nedeni yazıyor', !s.frozen && s.boost === 1 && s.extras === 2 && !s.buy && /ilk hamlende/.test(s.note), s);
+  await fewMoves(p);
+  c0 = await clock(p);
+  check('ilk hamleyle süre akıyor', c0.running && c0.left < c0.limit, c0);
+  await p.tap('#btnPause'); await sleep(200);
+  c0 = await clock(p); await sleep(1100);
+  let c1 = await clock(p);
+  check('duraklatınca süre duruyor', !c1.running && Math.abs(c1.left - c0.left) < 30, { c0, c1 });
+  await p.tap('#btnResume'); await sleep(200);
+  check('devam edince süre yine akıyor', (await clock(p)).running);
+  /* the last seconds */
+  await p.evaluate(ms => __pj.clockSkip(ms), (await clock(p)).left - 8600); await sleep(700);
+  s = { warn: await pillHas(p, 'warn'), nudge: await p.evaluate(() => document.getElementById('bFreeze').classList.contains('nudge')), c: await clock(p) };
+  check('son 10 saniye: sayaç kırmızı, Zaman Dondur dikkat çekiyor', s.warn && s.nudge && /^0:0\d$/.test(s.c.label), s);
+  await p.tap('#bFreeze'); await sleep(300);
+  c0 = await clock(p); await sleep(1200); c1 = await clock(p);
+  s = Object.assign({}, c1, await p.evaluate(() => ({ boost: __pj.G.boost.freeze, extras: __pj.save().extras.freeze, frost: document.getElementById('frostFx').classList.contains('on'),
+    iced: document.getElementById('bFreeze').classList.contains('iced'), ev: PJA.events().filter(e => e.name === 'booster_use').map(e => e.props.kind + ':' + e.props.source) })),
+    { pill: await pillHas(p, 'frozen'), warn: await pillHas(p, 'warn') });
+  check('Zaman Dondur: bölüm hakkından 1 gitti, süre durdu, buz efekti açık', s.frozen && c1.left === c0.left && s.boost === 0 && s.extras === 2 && s.frost && s.iced && s.pill && !s.warn && s.ev.includes('freeze:free'), s);
+  await p.tap('#bFreeze'); await sleep(250);
+  s = await p.evaluate(() => ({ boost: __pj.G.boost.freeze, extras: __pj.save().extras.freeze, buy: !document.getElementById('buyOv').hidden, note: document.getElementById('guideText').textContent }));
+  check('donmuşken ikinci kez basmak harcamıyor', s.boost === 0 && s.extras === 2 && !s.buy && /zaten donmuş/.test(s.note), s);
+  await p.evaluate(() => __pj.clockSkip(15000)); await sleep(300);
+  s = Object.assign(await clock(p), { pill: await pillHas(p, 'frozen'), frost: await p.evaluate(() => document.getElementById('frostFx').classList.contains('on')) });
+  check('15 saniye sonra buz çözülüyor, süre kaldığı yerden akıyor', !s.frozen && !s.pill && !s.frost && s.left > 0 && s.left < c1.left, { s, c1 });
+  /* out of time */
+  await p.evaluate(ms => __pj.clockSkip(ms), (await clock(p)).left + 200); await sleep(500);
+  s = Object.assign(await clock(p), await shown(p, ['#timeOv', '#tBuy', '#tRestart', '#tAd']), await p.evaluate(() => ({
+    fails: PJA.events().filter(e => e.name === 'level_fail').map(e => e.props.reason), text: document.getElementById('timeText').textContent })));
+  check('süre bitince "Süre Doldu" kartı, level_fail reason=time', s.up && !s.running && s['#timeOv'] && s['#tBuy'] && s['#tRestart'] && s.fails.includes('time') && /eşya kaldı/.test(s.text), s);
+  check('ilk süre bitişinde reklamla +30 sn teklif ediliyor', s['#tAd'] === true, s);
+  await p.screenshot({ path: path.join(out, 'sure-doldu.png') });
+  const t1a = await p.evaluate(() => {
+    const G = __pj.G, belt = G.belts.find(x => x.items.length);
+    return { moves: G.moves, q: __pj.beltItems().length, undo: G.undo.length, from: __pj.slotScreen(belt.side) };
+  });
+  await p.mouse.move(t1a.from.x, t1a.from.y); await p.mouse.down(); await p.mouse.move(t1a.from.x, t1a.from.y - 90, { steps: 6 }); await p.mouse.up();
+  await p.evaluate(() => { document.getElementById('bUndo').click(); __pj.openFail(false); });
+  await sleep(250);
+  s = Object.assign(await p.evaluate(() => ({ moves: __pj.G.moves, q: __pj.beltItems().length, undo: __pj.G.undo.length })), await shown(p, ['#failOv']));
+  check('süre bitince tahta ve booster\'lar kilitli, Out of Space üstüne açılmıyor', s.moves === t1a.moves && s.q === t1a.q && s.undo === t1a.undo && !s['#failOv'], { t1a, s });
+  showing = await tapAd(p, '#tAd', 'skip');
+  s = Object.assign(await clock(p), await shown(p, ['#timeOv']), { text: await p.textContent('#timeText') });
+  check('reklam yarıda kapanınca süre eklenmiyor, nedeni yazıyor', showing === 'rewarded' && s.up && s['#timeOv'] && /ödül verilmedi/.test(s.text), s);
+  await p.waitForFunction(() => !document.getElementById('tAd').hidden, null, { timeout: 5000 });
+  await tapAd(p, '#tAd', 'earn'); await sleep(200);
+  s = Object.assign(await clock(p), await shown(p, ['#timeOv']), await p.evaluate(() => ({ coins: __pj.save().coins, ad: __pj.G.adTime })));
+  check('reklam izlenince +30 sn, jeton harcanmadı, oyun sürüyor', !s.up && !s['#timeOv'] && s.running && s.left > 28000 && s.left <= 30000 && s.coins === 100 && s.ad && s.extra === 1, s);
+  await p.evaluate(ms => __pj.clockSkip(ms), (await clock(p)).left + 200); await sleep(500);
+  s = Object.assign(await shown(p, ['#timeOv', '#tAd']), { buy: await p.isDisabled('#tBuy'), label: await p.textContent('#tBuy') });
+  check('ikinci kez: reklam yok, 60 jetonla +30 sn açık', s['#timeOv'] && !s['#tAd'] && !s.buy && /60 jeton/.test(s.label), s);
+  await p.evaluate(() => { const b = document.getElementById('tBuy'); b.click(); b.click(); });
+  await sleep(300);
+  s = Object.assign(await clock(p), await shown(p, ['#timeOv']), await p.evaluate(() => ({ coins: __pj.save().coins, stored: JSON.parse(window.__native.prefs.get('pj-save-v1')).coins,
+    ev: PJA.events().filter(e => e.name === 'time_extra').map(e => e.props.source) })));
+  check('jetonla +30 sn: çift dokunuş tek alım, tam 60 jeton, kaydedildi', !s.up && !s['#timeOv'] && s.left > 28000 && s.coins === 40 && s.stored === 40 && s.extra === 2 && s.ev.join() === 'ad,coins', s);
+  await p.evaluate(ms => __pj.clockSkip(ms), (await clock(p)).left + 200); await sleep(500);
+  s = { buy: await p.isDisabled('#tBuy'), text: await p.textContent('#timeText') };
+  check('jeton yetmeyince ek süre kapalı, ne kadar gerektiği yazıyor', s.buy && /60 jeton, sende 40/.test(s.text), s);
+  await p.tap('#tRestart'); await sleep(500);
+  s = Object.assign(await clock(p), await shown(p, ['#timeOv']), await p.evaluate(() => ({ moves: __pj.G.moves, boost: __pj.G.boost.freeze, ad: __pj.G.adTime })));
+  check('baştan başlayınca süre, Zaman Dondur hakkı ve reklam hakkı yenileniyor', !s.up && !s['#timeOv'] && s.left === lim * 1000 && !s.running && s.extra === 0 && s.moves === 0 && s.boost === 1 && !s.ad, s);
+  /* the clock stops when the suitcase closes, and the result reports the time left */
+  await p.evaluate(() => { __pj.autoplay(8); });
+  await p.waitForFunction(() => __pj.G.screen === 'result', null, { timeout: 180000 });
+  s = await p.evaluate(() => { const w = PJA.events().filter(e => e.name === 'level_win').pop(); return w && w.props; });
+  check('kazanınca level_win süreyi bildiriyor (limit, kalan, ek süre)', !!s && s.time_limit === lim && s.time_left > 0 && s.time_left <= lim && s.extra_time === 0, s);
+  await clean(p, 'süre oturumunda'); await ctx.close();
 
   section('[E1] Ekonomi: booster kullanımı üç adım (tahta, stok, harca + uygula)');
   ctx = await newContext();
@@ -1106,25 +1207,12 @@ async function runEngine(engine) {
   section('[E2] Ekonomi: çift harcama yok');
   await p.tap('#btnRestart'); await sleep(300);
   await playReady(p); await sleep(200);
-  const dir = await p.evaluate(() => {
-    const E = __pj.E, st = __pj.G.st;
-    for (const [name, vec] of Object.entries({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] })) {
-      if (E.pressAll({ W: st.W, H: st.H, gates: st.gates, blocks: E.cloneBlocks(st.blocks) }, vec)) return name;
-    }
-    return null;
-  });
-  if (!dir) note('bu tahtada silkelenecek yön yok: Silkele çift harcama kontrolü ATLANDI');
-  else {
-    a = await eco(p);
-    await p.tap('#bShake'); await sleep(250);
-    await p.evaluate(d => { const btn = document.querySelector(`#shakePick button[data-dir=${d}]`); btn.click(); btn.click(); btn.click(); }, dir);
-    await sleep(100);
-    b2 = await eco(p);
-    check('Silkele yönüne üç kez basınca tek kullanım', b2.boost.shake === a.boost.shake - 1 && b2.extras.shake === a.extras.shake && b2.moves === a.moves + 1 && b2.used === a.used + 1 && b2.busy > 0, { a, b2 });
-    await p.evaluate(() => { document.getElementById('bUndo').click(); });
-    check('animasyon sürerken başka booster çalışmıyor', (await eco(p)).undo === b2.undo && (await eco(p)).boost.undo === b2.boost.undo);
-    await playReady(p); await sleep(200);
-  }
+  await fewMoves(p);                       // Zaman Dondur needs a running clock
+  a = await eco(p);
+  await p.evaluate(() => { const btn = document.getElementById('bFreeze'); btn.click(); btn.click(); btn.click(); });
+  await sleep(100);
+  b2 = Object.assign(await eco(p), await p.evaluate(() => ({ frozen: __pj.clock().frozen, buy: !document.getElementById('buyOv').hidden })), { ev: await uses(p) });
+  check('Zaman Dondur\'a üç kez basınca tek kullanım', b2.boost.freeze === a.boost.freeze - 1 && b2.extras.freeze === a.extras.freeze && b2.used === a.used + 1 && b2.frozen && !b2.buy && b2.ev.filter(x => x.startsWith('freeze:')).length === 1, { a, b2 });
   const target = await p.evaluate(() => {
     const blk = __pj.G.st.blocks.find(x => !x.fixed && !x.sock && !x.base && !x.capped && x.w * x.h > 1 && __pj.E.shrinkInfo(x));
     return blk ? { id: blk.id, cells: blk.w * blk.h, at: __pj.screenOf(blk.x + blk.w / 2, blk.y + blk.h / 2, 0.3) } : null;
@@ -1175,7 +1263,7 @@ async function runEngine(engine) {
   section('[E3b] Ekonomi: sandık sonsuz bölümlerde de açılıyor');
   const campaign = {}; for (let n = 1; n <= 100; n++) campaign[n] = 3;
   ctx = await newContext();
-  p = await launch(ctx, { seed: seedFor({ stars: Object.assign({}, campaign, { 101: 3, 102: 3, 103: 3, 104: 3, 105: 3 }), best: {}, coins: 0, extras: { undo: 0, vac: 0, shake: 0 }, chests: 20, unlocked: 106 }) });
+  p = await launch(ctx, { seed: seedFor({ stars: Object.assign({}, campaign, { 101: 3, 102: 3, 103: 3, 104: 3, 105: 3 }), best: {}, coins: 0, extras: { undo: 0, vac: 0, freeze: 0 }, chests: 20, unlocked: 106 }) });
   s = await p.evaluate(() => ({ pill: document.getElementById('hStars').textContent, chest: document.getElementById('chestTxt').textContent, ready: document.getElementById('btnChest').classList.contains('ready') }));
   check('300 yıldızdan sonra sonsuz bölüm yıldızları sandığa sayılıyor', s.pill === '315' && s.chest === 'AÇ!' && s.ready, s);
   await p.tap('#btnChest'); await sleep(300);
@@ -1191,21 +1279,22 @@ async function runEngine(engine) {
   await sleep(1200);
   await p.evaluate(() => { __pj.enterPlay(6); });
   await playReady(p); await sleep(300);
-  await outOf(p, 'shake');
-  await p.tap('#bShake'); await sleep(250);
+  await fewMoves(p);
+  await outOf(p, 'freeze');
+  await p.tap('#bFreeze'); await sleep(250);
   await p.tap('#buyAd'); await sleep(150);
   s = await p.evaluate(() => {
     __pj.save().coins = 500;                                   // even if the coins appeared mid-ad
     const ok = document.getElementById('buyOk'); ok.disabled = false; ok.click(); ok.click();
-    return { showing: Ads.state().showing, coins: __pj.save().coins, shake: __pj.save().extras.shake };
+    return { showing: Ads.state().showing, coins: __pj.save().coins, freeze: __pj.save().extras.freeze };
   });
-  check('reklam sürerken jetonla alım işlenmiyor', s.showing === 'rewarded' && s.coins === 500 && s.shake === 0, s);
+  check('reklam sürerken jetonla alım işlenmiyor', s.showing === 'rewarded' && s.coins === 500 && s.freeze === 0, s);
   await p.evaluate(() => window.__native.ads.close('earn')); await sleep(300);
-  s = await p.evaluate(() => ({ coins: __pj.save().coins, shake: __pj.save().extras.shake }));
-  check('reklam bitince yalnızca reklam ödülü: tam +1, jeton aynı', s.coins === 500 && s.shake === 1, s);
-  await p.tap('#bShake'); await sleep(250);
-  s = await shown(p, ['#buyOv', '#shakePick']);
-  check('kilit bırakıldı: kazanılan booster kullanılabiliyor', s['#buyOv'] === false && s['#shakePick'] === true, s);
+  s = await p.evaluate(() => ({ coins: __pj.save().coins, freeze: __pj.save().extras.freeze }));
+  check('reklam bitince yalnızca reklam ödülü: tam +1, jeton aynı', s.coins === 500 && s.freeze === 1, s);
+  await p.tap('#bFreeze'); await sleep(250);
+  s = Object.assign(await shown(p, ['#buyOv']), await p.evaluate(() => ({ frozen: __pj.clock().frozen, freeze: __pj.save().extras.freeze })));
+  check('kilit bırakıldı: kazanılan booster kullanılabiliyor', s['#buyOv'] === false && s.frozen && s.freeze === 0, s);
   await clean(p, 'kilit oturumunda'); await ctx.close();
 
   section('[E5] Kayıt bütünlüğü: pj-save-checksum');
@@ -1245,16 +1334,16 @@ async function runEngine(engine) {
   check('bozuk kayıt temiz ve imzalı olanla değiştirildi', JSON.parse(s.stored['pj-save-v1']).coins === 50 && s.stored['pj-save-checksum'] !== 'deadbeef', s.stored);
   await clean(p); await ctx.close();
   ctx = await newContext();
-  p = await launch(ctx, { seed: seedFor({ coins: 'abc', extras: { undo: -5, vac: 1e99, shake: null }, stars: { 1: 99, x: 3, 7: '2', '-4': 3 }, best: 'yok', chests: -1, unlocked: 'zz' }) });
+  p = await launch(ctx, { seed: seedFor({ coins: 'abc', extras: { undo: -5, vac: 1e99, freeze: null }, stars: { 1: 99, x: 3, 7: '2', '-4': 3 }, best: 'yok', chests: -1, unlocked: 'zz' }) });
   await p.evaluate(() => { __pj.enterPlay(0); });
   await playReady(p); await sleep(300);
-  s = await p.evaluate(() => ({ game: __pj.save(), hud: ['nUndo', 'nVac', 'nShake', 'hudCoins'].map(id => (document.getElementById(id) || {}).textContent).join(' ') }));
-  check('anlamsız tipler temizlendi', s.game.coins === 0 && s.game.extras.undo === 0 && s.game.extras.vac === 9999 && s.game.extras.shake === 0 && JSON.stringify(s.game.stars) === '{"1":3,"7":2}' && JSON.stringify(s.game.best) === '{}' && s.game.chests === 0 && s.game.unlocked === 1, s.game);
+  s = await p.evaluate(() => ({ game: __pj.save(), hud: ['nUndo', 'nVac', 'nFreeze', 'hudCoins', 'hudTimer'].map(id => (document.getElementById(id) || {}).textContent).join(' ') }));
+  check('anlamsız tipler temizlendi', s.game.coins === 0 && s.game.extras.undo === 0 && s.game.extras.vac === 9999 && s.game.extras.freeze === 0 && JSON.stringify(s.game.stars) === '{"1":3,"7":2}' && JSON.stringify(s.game.best) === '{}' && s.game.chests === 0 && s.game.unlocked === 1, s.game);
   check('arayüzde NaN ya da undefined yok', !/NaN|undefined|null/.test(s.hud), s.hud);
   await clean(p, 'bozuk kayıtla oynarken'); await ctx.close();
 
   /* ---------- purchases: src/iap.js with its TEST store ---------- */
-  const WALLET = { stars: {}, best: {}, coins: 100, extras: { undo: 0, vac: 0, shake: 0 }, chests: 0, unlocked: 12 };
+  const WALLET = { stars: {}, best: {}, coins: 100, extras: { undo: 0, vac: 0, freeze: 0 }, chests: 0, unlocked: 12 };
   const purse = page => page.evaluate(() => {
     const read = v => { try { return JSON.parse(v || 'null'); } catch (e) { return null; } };
     return { coins: __pj.save().coins, seen: __pj.save().iapSeen.slice(), noads: IAP.owns('noads'), adsOff: Ads.state().noAds,
