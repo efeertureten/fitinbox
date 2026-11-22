@@ -401,7 +401,7 @@ def measure(root):
             "center_xy": [round((lo.x + hi.x) / 2, 4), round((lo.y + hi.y) / 2, 4)]}
 
 
-def check(root, cells_xy, height, tol=0.003):
+def check(root, cells_xy, height, tol=0.003, tri_range=TRI_RANGE):
     m = measure(root)
     want_x, want_y = cells_xy[0] * FILL, cells_xy[1] * FILL
     problems = []
@@ -413,8 +413,8 @@ def check(root, cells_xy, height, tol=0.003):
         problems.append(f"height {m['size'][2]} > {height}")
     if max(map(abs, m["center_xy"])) > tol:
         problems.append(f"XY centre {m['center_xy']} is off the pivot")
-    if not TRI_RANGE[0] <= m["tris"] <= TRI_RANGE[1]:
-        problems.append(f"{m['tris']} triangles, outside {TRI_RANGE}")
+    if not tri_range[0] <= m["tris"] <= tri_range[1]:
+        problems.append(f"{m['tris']} triangles, outside {tri_range}")
     m["name"] = root.name
     m["ok"] = not problems
     m["problems"] = problems

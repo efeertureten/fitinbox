@@ -49,22 +49,33 @@ Hepsini Blender 5.3 ile yeniden üretmek için (ölçü, pivot ve üçgen kontro
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/export_all.py
 ```
 
-**Tuğla seti (alternatif):** Aynı 11 eşyanın parlak, yumuşak köşeli yapı tuğlası hali `assets/3d/brick/` altında, önizlemeleri `assets/3d/brick/preview/` klasöründe. Kimlik yok, eşyalar renkten tanınıyor:
+**Tuğla seti (alternatif):** Aynı 11 eşyanın pofuduk, jöle gibi parlak tuğla hali `assets/3d/brick/` altında, önizlemeleri `assets/3d/brick/preview/` klasöründe. Kimlik yok, eşyalar renkten tanınıyor:
 
 | Eşya | Renk | Üçgen |
 | --- | --- | --- |
-| perfume | pembe | 740 |
-| joker | altın (metal) | 740 |
-| passport | mavi | 1.180 |
-| console | sarı | 1.284 |
-| kit | kırmızı | 1.228 |
-| organizer | yeşil | 1.452 |
-| towel, towel-compressed | mor | 1.284 / 1.180 |
-| jewelry | turuncu, içi oyuk | 916 |
-| lid | yarı saydam plaka | 1.116 |
-| divider | siyah | 740 |
+| perfume | pembe | 1.414 |
+| joker | altın (cilalı metal) | 1.414 |
+| passport | mavi | 1.846 |
+| console | sarı | 2.482 |
+| kit | kırmızı | 2.534 |
+| organizer | yeşil | 3.514 |
+| towel, towel-compressed | mor | 2.482 / 1.846 |
+| jewelry | turuncu, içi oyuk | 1.516 |
+| lid | şeffaf plaka | 2.534 |
+| divider | siyah | 1.414 |
 
-Her kareye 2×2 çıkıntı düşüyor. Kurallar oyuncak setiyle aynı, oyun içi malzeme ayarları da (`assets/3d/ingame.json`). Tuğlalar 0.6 yüksekliğinde olduğundan oyun kayma oklarını model tepesinin üstüne çizmeli; kapak, takı kutusunun 0.5 yüksekliğindeki kenarına oturuyor. Yeniden üretmek için:
+- **Gövde:** Üstü hafif kubbeli, yanları ortada şişen bir yastık. Yanların ortası tam %92 çizgisinde, üst ve alt kenarlar 0.018, köşeler 0.02 içeride. Kenarlarda 5 segmentli yuvarlak pah var (genişlik gövde yüksekliğinin %20'si, profil 0.5, clamp overlap açık). Kubbe 0.045 yükseliyor.
+- **Çıkıntılar:** Her kareye 2×2 düşüyor. Dibi gövdeye yumuşak bir kavisle bağlanıyor, tepesi çeyrek elips biçiminde kubbeli. Her kıvrım 35°'nin altında kaldığı için gölgede halka izi oluşmuyor.
+- **Malzeme:** Bu set için oyuncak setinin malzeme kuralı yerine şu değerler geçerli:
+  - roughness 0.15
+  - coat 0.9, coat roughness 0.06, coat IOR 1.5
+  - subsurface 0.3, scale 0.1, Random Walk, yarıçap eşyanın kendi renginden
+  - specular IOR level 0.6, IOR 1.45
+
+  Transmission kullanılmadı: three.js r128 bunu saydamlık olarak çizerdi. Subsurface glTF'e geçmiyor; oyunda parlaklığı clear coat taşıyor.
+- **Üçgen bütçesi:** Tek karelik eşyalarda 600-1.500. Her ek kare 500 ekliyor (o karenin 4 çıkıntısı), yani 6 karelik organizer için üst sınır 4.000.
+
+Oyun içi malzeme ayarları oyuncak setiyle aynı (`assets/3d/ingame.json`). Tuğlalar yaklaşık 0.64 yüksekliğinde, bu yüzden oyun kayma oklarını model tepesinin üstüne çizmeli. Kapak, takı kutusunun 0.5 yüksekliğindeki kenarına oturuyor. Canlı Blender'da `import bricks; bricks.showcase()` hepsini koyu bir tahtaya dizer. Yeniden üretmek için:
 
 ```
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/bricks.py
