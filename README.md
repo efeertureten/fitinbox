@@ -49,7 +49,28 @@ Hepsini Blender 5.3 ile yeniden üretmek için (ölçü, pivot ve üçgen kontro
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/export_all.py
 ```
 
-Tek eşya için `--only kit,lid`, önizlemesiz hızlı çalıştırmak için `--no-render` eklenir. Aynı betikler Blender MCP eklentisi açıkken (`claude mcp add blender uvx blender-mcp`) canlı Blender penceresinde de çalışır: `import kit; kit.build()`.
+**Tuğla seti (alternatif):** Aynı 11 eşyanın parlak, yumuşak köşeli yapı tuğlası hali `assets/3d/brick/` altında, önizlemeleri `assets/3d/brick/preview/` klasöründe. Kimlik yok, eşyalar renkten tanınıyor:
+
+| Eşya | Renk | Üçgen |
+| --- | --- | --- |
+| perfume | pembe | 740 |
+| joker | altın (metal) | 740 |
+| passport | mavi | 1.180 |
+| console | sarı | 1.284 |
+| kit | kırmızı | 1.228 |
+| organizer | yeşil | 1.452 |
+| towel, towel-compressed | mor | 1.284 / 1.180 |
+| jewelry | turuncu, içi oyuk | 916 |
+| lid | yarı saydam plaka | 1.116 |
+| divider | siyah | 740 |
+
+Her kareye 2×2 çıkıntı düşüyor. Kurallar oyuncak setiyle aynı, oyun içi malzeme ayarları da (`assets/3d/ingame.json`). Tuğlalar 0.6 yüksekliğinde olduğundan oyun kayma oklarını model tepesinin üstüne çizmeli; kapak, takı kutusunun 0.5 yüksekliğindeki kenarına oturuyor. Yeniden üretmek için:
+
+```
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/bricks.py
+```
+
+Tek eşya için `--only kit,lid`, önizlemesiz hızlı çalıştırmak için `--no-render` eklenir (iki betikte de). Aynı betikler Blender MCP eklentisi açıkken (`claude mcp add blender uvx blender-mcp`) canlı Blender penceresinde de çalışır: `import kit; kit.build()`.
 
 ### Kontroller
 
@@ -141,8 +162,8 @@ tools/simulate.js     her bölümü booster kullanmayan saf oyunculara oynatır;
 tools/cutout.py       eşya render'larını turkuaz stüdyo arka planından keser
 tools/make_icons.py   kesimleri assets/items ve src/icons.js olarak kaydeder
 tools/build.js        hepsini tek dosya index.html olarak birleştirir (--target app: çevrimdışı www/)
-tools/blender/        oyuncak-parlak 3D eşya seti: toy_kit.py (stil kuralları), eşya başına bir betik, export_all.py
-assets/3d/*.glb       Blender'da üretilen eşya modelleri, önizlemeleri assets/3d/preview/ altında
+tools/blender/        3D eşya setleri: toy_kit.py (stil kuralları), eşya başına bir betik ve export_all.py (oyuncak seti), bricks.py (tuğla seti)
+assets/3d/*.glb       Blender'da üretilen eşya modelleri (tuğla seti assets/3d/brick/), önizlemeleri preview/ altında
 vendor/               uygulama için yerel kopyalar: three.js r128, GSAP 3.12.5, fontlar (OFL lisanslarıyla)
 ios/                  Capacitor Xcode projesi (AdMob dahil; uygulama kimliği ios/AdMob.xcconfig üzerinden)
 tests/run.js          uçtan uca test: uygulama paketi ve web build'i, WebKit ve Chromium'da
