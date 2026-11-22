@@ -21,6 +21,35 @@ Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; 
 
 **Görsel katalog:** Oyundaki bütün görseller (ikonlar, eşya çizimleri, kodla çizilen 3D eşyalar, ana sayfa resmi, splash, uygulama ikonu ve ekranlar) isimleri, nerede göründükleri ve değiştirilecekleri yerle birlikte [`assets/KATALOG.md`](assets/KATALOG.md) ve `assets/katalog.html`'de. Dosyalar `assets/ui`, `assets/3d`, `assets/art` ve `assets/screens` altında; bunlar bakmak ve yerine yenisini hazırlamak için birer kopyadır, oyun onları okumaz. `node tools/build.js --target app && node tools/export_assets.js` hepsini yeniden üretir.
 
+**3D modeller (GLB, oyuncak-parlak set):** Her eşyanın Blender'da modellenmiş hali `assets/3d/<isim>.glb` olarak duruyor, önizlemeleri `assets/3d/preview/` altında. Oyun bunları henüz okumuyor; sahnedeki eşyalar hâlâ `src/game.js`'te kodla çiziliyor. Hepsi aynı kurallarla üretildi (`tools/blender/toy_kit.py`):
+
+- **Ölçü:** 1 birim = 1 ızgara karesi; pivot taban merkezinde (Z=0); eşya X-Y'de karelerinin %92'sini dolduruyor. Uzun kenar X'te, ön yüz oyun kamerasına (+Z) bakıyor.
+- **Biçim:** 90 derece keskin kenar yok. Ana gövdelerde 3-4 segmentli Bevel, küçük detaylarda 1-2 segment kullanılıyor; yumuşak gölgelendirme ve 35 derece Smooth by Angle uygulanıyor.
+- **Malzeme:** Doku yok, düz renk var. Plastikte pürüzlülük 0.22-0.30 ve clearcoat 0.4; metalde metallic 0.90 ve pürüzlülük 0.18.
+- **Bütçe:** Eşya başına 600-1.500 üçgen.
+
+| Eşya | Izgara | Üçgen |
+| --- | --- | --- |
+| perfume | 1×1 | 1.412 |
+| joker | 1×1 | 1.292 |
+| passport | 1×2 | 1.264 |
+| console | 1×3 | 1.244 |
+| kit | 2×2 | 1.412 |
+| organizer | 2×3 | 1.456 |
+| towel | 1×3 | 1.476 |
+| towel-compressed | 1×2 | 1.396 |
+| jewelry | 2×2 | 1.476 |
+| lid | 2×2 | 784 |
+| divider | 1×1 | 1.300 |
+
+Hepsini Blender 5.3 ile yeniden üretmek için (ölçü, pivot ve üçgen kontrolü dahil; kurala uymayan eşya yazılmaz):
+
+```
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/export_all.py
+```
+
+Tek eşya için `--only kit,lid`, önizlemesiz hızlı çalıştırmak için `--no-render` eklenir. Aynı betikler Blender MCP eklentisi açıkken (`claude mcp add blender uvx blender-mcp`) canlı Blender penceresinde de çalışır: `import kit; kit.build()`.
+
 ### Kontroller
 
 - **Bantlar:** Bavulun dışında, eşya getiren her kenarda (üst, sağ, alt, sol) krem-altın kasalı bir bant var. Bant duvardaki kapı açıklığının tam arkasında durur ve o açıklık kadar geniştir; açıklığın iki yanında altın direkler, içinden bavula uzanan kısa bir mor şerit var. Bandın üstündeki mavi rozet o bantta kaç eşya kaldığını gösterir; sadece öndeki eşya alınabilir. Boşalan bant soluklaşır.
@@ -111,6 +140,8 @@ tools/simulate.js     her bölümü booster kullanmayan saf oyunculara oynatır;
 tools/cutout.py       eşya render'larını turkuaz stüdyo arka planından keser
 tools/make_icons.py   kesimleri assets/items ve src/icons.js olarak kaydeder
 tools/build.js        hepsini tek dosya index.html olarak birleştirir (--target app: çevrimdışı www/)
+tools/blender/        oyuncak-parlak 3D eşya seti: toy_kit.py (stil kuralları), eşya başına bir betik, export_all.py
+assets/3d/*.glb       Blender'da üretilen eşya modelleri, önizlemeleri assets/3d/preview/ altında
 vendor/               uygulama için yerel kopyalar: three.js r128, GSAP 3.12.5, fontlar (OFL lisanslarıyla)
 ios/                  Capacitor Xcode projesi (AdMob dahil; uygulama kimliği ios/AdMob.xcconfig üzerinden)
 tests/run.js          uçtan uca test: uygulama paketi ve web build'i, WebKit ve Chromium'da
