@@ -1,0 +1,6 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="color:rgb(24, 33, 61);overflow:visible">
+        <defs><g id="tutShape"><rect x="16" y="3" width="12" height="34" rx="6"></rect><rect x="27" y="19" width="11" height="22" rx="5.5"></rect><rect x="37" y="22" width="10" height="20" rx="5"></rect><rect x="46" y="26" width="9" height="17" rx="4.5"></rect><rect x="16" y="31" width="39" height="27" rx="12"></rect><rect x="5" y="31" width="19" height="11" rx="5.5" transform="rotate(38 14 36)"></rect><rect x="21" y="54" width="30" height="12" rx="3"></rect></g></defs>
+        <use href="#tutShape" fill="rgb(24, 33, 61)" stroke="rgb(24, 33, 61)" stroke-width="5px" stroke-linejoin="round" stroke-linecap="butt" opacity="1"></use><use href="#tutShape" fill="rgb(255, 255, 255)" stroke="none" stroke-width="1px" stroke-linejoin="miter" stroke-linecap="butt" opacity="1"></use>
+        <rect x="21" y="55" width="30" height="11" rx="2.5" fill="rgb(255, 106, 61)" stroke="none" stroke-width="1px" stroke-linejoin="miter" stroke-linecap="butt" opacity="1"></rect>
+        <path d="M27.5 34v6M37.5 37v5M46.5 39v4" stroke="#C3CCDC" stroke-width="1.8" stroke-linecap="round" fill="none"></path>
+      </svg>
