@@ -3,3 +3,4 @@ www/
 tests/output/
 src/ads.config.local.json
 .DS_Store
+__pycache__/
