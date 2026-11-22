@@ -27,14 +27,23 @@ Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; 
 - **Kapak kısayolu:** Kapağı bantta bekleyen takı kutusu oturduysa kutuya dokunmak kapağı getirip takar.
 - **El ipuçları:** 1, 2, 4, 21, 36 ve 61. bölümlerde yeni bir mekanik açılınca bavulun üstünde yarı saydam bir el kısa bir gösterim yapar: eşyayı banttan bavula sürükleme (1), eşya kaydırma (2 ve 4), oklu eşyanın yalnızca ok yönünde kayması (21), havlunun duvara itilip büzüşmesi (36) ve şeffaf kapağın takı kutusuna oturması (61). Oyuncu herhangi bir yere dokununca el kaybolur ve 6 saniye hareketsizlikten sonra geri gelir. Gösterilen hamle bir kez yapılınca bir daha çıkmaz. Yardım ekranındaki "El ipuçlarını yeniden göster" düğmesi hepsini sıfırlar.
 
+### Süre limiti
+
+- Her bölümün bir süresi var. Sayaç üst şeritte geri sayar ve **ilk hamlede başlar**: bölüm açılınca tahtaya bakmak süreden yemez. Duraklatma, yardım, satın alma ve Out of Space kartları ile reklamlar açıkken sayaç durur.
+- Süre bölümün kendisinden hesaplanır (`src/game.js`: `TIME` ve `timeLimit`): 15 sn, artı bantlardaki her eşya için 5 sn, artı çözümün bırakmalar dışında gerektirdiği her kaydırma için 3 sn. Toplam zorlukla çarpılır (ferah ×1, standart ×1,1, zor ×1,2, süper zor ×1,3) ve 5 saniyeye yuvarlanır. İlk üç bölüme 30 sn, el ipucu olan bölümlere 15 sn eklenir.
+- 100 bölümde süreler 50–185 sn arasındadır (ortalama 99 sn). Fazlara göre: 1–15. bölümler 50–95 sn, 16–35. bölümler 60–120 sn, 36–60. bölümler 70–160 sn, 61–85. bölümler 80–160 sn, 86–100. bölümler 90–185 sn. Bu ilk tahmindir; gerçek oyuncu süresiyle (`level_win.time_left`, `level_fail` reason `time`) ayarlanmalı.
+- Son 10 saniyede sayaç kırmızıya döner ve her saniye tıklar; son 3 saniyede hafif titreşir. Zaman Dondur düğmesi yerinden oynamadan halka atarak dikkat çeker.
+- Son eşya yerine inerken süre biterse eşya inmeyi bitirir ve bavul kapanırsa bölüm kazanılır. Son 10 saniyede kapanan bavul "KIL PAYI!" der.
+- Süre bitince elde tutulan eşya geri döner, tahta ve booster'lar kilitlenir, **Time's Up! / Süre Doldu** kartı açılır. Kartta bavulun doluluğu ve bantlarda kalan eşya sayısı yazar. Seçenekler: **+30 sn** (60 jeton), bölüm başına bir kez **Reklam izle: +30 sn** (yalnızca uygulamada) ve baştan başlatma. Ek süre kaldığın yerden devam ettirir.
+
 ### Ana sayfa, yıldızlar ve jetonlar
 
 - Oyun **ana sayfada** açılır: sıradaki bavul 3D olarak döner platformda durur, etiketinde bölüm numarası yazar. **Bölüm N** düğmesi sıradaki bölümü başlatır. Oyun içindeki ev düğmesi ana sayfaya döner.
 - Alt menü: **Market** (jetonla yedek booster; uygulamada ayrıca jeton paketleri ve Reklamsız oyna), **Ana Sayfa**, **Bölümler** (100 bölümün faz faz haritası, kazanılan yıldızlar, açık bölümler tekrar oynanabilir).
-- Bavul kapanınca **yıldız ekranı** gelir. Her hedef bir yıldız: bavulu kapat, Vakum ve Silkele kullanma, en fazla `ceil(çözüm adımı × 1,1) + 1` hamle. Ekranda süre, doluluk ve kazanılan jeton görünür. Ekrana dokunmak ana sayfaya döner.
+- Bavul kapanınca **yıldız ekranı** gelir. Her hedef bir yıldız: bavulu kapat, Vakum ve Zaman Dondur kullanma, en fazla `ceil(çözüm adımı × 1,1) + 1` hamle. Ekranda süre, doluluk ve kazanılan jeton görünür. Ekrana dokunmak ana sayfaya döner.
 - Jeton: bir bölümü ilk bitirişte 10 + yıldız başına 5. Tekrar oynayınca sadece yeni kazanılan yıldız başına 5.
 - **Yıldız sandığı:** her 15 yıldızda açılır, 60 jeton ve sırayla bir yedek booster verir. Sonsuz bölümlerin yıldızları da sayılır; haritadaki "X/300" yalnızca 100 bölümlük kampanyayı gösterir.
-- Booster bitince düğmesinde **+** görünür. Dokununca jetonla alma penceresi açılır (Geri Al 30, Silkele 50, Vakum 60). Bölümün kendi hakları bitince yedekler kullanılır.
+- Booster bitince düğmesinde **+** görünür. Dokununca jetonla alma penceresi açılır (Geri Al 30, Zaman Dondur 50, Vakum 60). Bölümün kendi hakları bitince yedekler kullanılır.
 - İlerleme tarayıcının `localStorage`'ında tutulur (`pj-save-v1`); uygulamada iOS bu depoyu silebileceği için Preferences'a da yazılır ve açılışta geri yüklenir. Ayarlar'dan ses, titreşim, el ipuçları ve ilerlemeyi sıfırlama yönetilir. Bütün anahtarlar aşağıda, [Kayıt anahtarları](#kayıt-anahtarları) bölümünde.
 
 ### Booster'lar
@@ -43,9 +52,9 @@ Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; 
 | --- | --- |
 | Geri Al | Son hamleyi geri alır. |
 | Vakum | Seçilen eşyayı bir boy küçültür; açılan her kare için kuyruğun başına bir joker parfüm ekler. |
-| Silkele | Bavulu sallar, tüm eşyaları seçilen yöne presleyip aradaki boşlukları kapatır. |
+| Zaman Dondur | Süreyi 15 saniye durdurur. Sayaç buz mavisine döner ve kalan donma süresi içinde bir şerit olarak azalır. Ekranın kenarları buzlanır, bantlardaki eşyalar sallanmayı bırakır. İlk hamleden önce ve süre zaten donmuşken hak harcanmaz. |
 
-Bölüm başına bedava hak (Geri Al / Vakum / Silkele): 1–60. bölümlerde 5/2/2, 61–85'te 4/2/2, 86–100'de ve sonsuz bölümlerde 4/1/2. Haklar her bölümde yenilenir; bitince marketten alınan, sandıktan ya da reklamdan gelen yedekler kullanılır.
+Bölüm başına bedava hak (Geri Al / Vakum / Zaman Dondur): 1–60. bölümlerde 5/2/1, 61–85'te 4/2/1, 86–100'de ve sonsuz bölümlerde 4/1/1. Haklar her bölümde yenilenir; bitince marketten alınan, sandıktan ya da reklamdan gelen yedekler kullanılır. Zaman Dondur, kaldırılan Silkele'nin yerini aldı. Eski kayıtlardaki Silkele yedekleri birebir Zaman Dondur yedeği olur ve kaydın imzası geçerli kalır. Bölüm kitabındaki (`src/levels.js`) Silkele hakkı kullanılmaz; Zaman Dondur'un bedava hakkı `src/game.js`'teki `BOOSTERS.freeze`'dir.
 
 Bir booster kullanımı tek işlemdir (`src/game.js`, `ECONOMY` bölümü): önce tahta izin veriyor mu, sonra hak var mı diye bakılır, ikisi de tamamsa tam bir hak düşer ve etki aynı geçişte uygulanır. Aynı anda tek işlem yürür; reklam ya da satın alma kartı açıkken başka bir alım, harcama ya da ödül işlenmez.
 

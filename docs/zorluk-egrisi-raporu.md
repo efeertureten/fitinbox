@@ -39,7 +39,7 @@ Notlar:
   - *derli toplu:* en çok duvara ya da eşyaya yaslanan yere koyar
   - *dikkatli:* derli toplu, ama sıradaki eşyaya giriş bırakmayan hamleden kaçınır
   - Sıradaki eşya giremiyorsa en fazla 25 rastgele kaydırma dener, sonra pes eder.
-- **Bu sayılar bölümleri birbirine göre sıralamak içindir.** Gerçek oyuncu plan yapar ve Geri Al, Vakum, Silkele'si vardır; gerçek kazanma oranları çok daha yüksektir. Aşağıdaki "%" dikkatli oyuncunun kazanma oranıdır; "ilerleme" kuyruğun ortalama yüzde kaçının yerleştirilebildiğidir.
+- **Bu sayılar bölümleri birbirine göre sıralamak içindir.** Gerçek oyuncu plan yapar ve Geri Al, Vakum ve Zaman Dondur'u vardır (bu rapor süre limitinden önce yazıldı); gerçek kazanma oranları çok daha yüksektir. Aşağıdaki "%" dikkatli oyuncunun kazanma oranıdır; "ilerleme" kuyruğun ortalama yüzde kaçının yerleştirilebildiğidir.
 
 Yeniden üretmek için:
 

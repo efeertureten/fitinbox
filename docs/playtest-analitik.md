@@ -27,7 +27,7 @@ https://efeertureten.github.io/pack-jam-zero-gap/?u=ayse
 | İlk dakika anlaşılıyor mu? | `tutorial_step` (gate, slide) `time_sec`; Bölüm 1 hunisi | İlk kapı dokunuşu < 10 sn, Bölüm 1'i bitirme > %90 |
 | Zorluk eğrisi beklendiği gibi mi? | SQL 3.1 (bölüm tablosu) | Ferah > %90, Standart %70–85, ZOR %40–65, SÜPER ZOR %25–50 kazanma; ZOR'dan sonraki nefes bölümü yine > %85 |
 | Nerede bırakıyorlar? | `level_end` outcome = quit/abandon, bölüme göre | Tek bir bölümde yığılma olmamalı |
-| Hangi özellikler kullanılıyor? | `booster_use`, `booster_buy`, `screen_view` (shop, map, queue), autocapture tıklamaları | Vakum ve Silkele'yi en az %30 oyuncu bir kez denemeli |
+| Hangi özellikler kullanılıyor? | `booster_use`, `booster_buy`, `screen_view` (shop, map, queue), autocapture tıklamaları | Vakum ve Zaman Dondur'u en az %30 oyuncu bir kez denemeli |
 | Nerede ne kadar süre geçiriyorlar? | SQL 3.3 (ekran süreleri), `session_end.screen_totals` | Oyun süresinin > %75'i `play` ekranında |
 | Neye takılıyorlar? | SQL 3.5 (reddedilen hamleler) + oturum kayıtları | Aynı uyarı bir bölümde 3+ kez tekrarlanıyorsa kural anlaşılmamış |
 | Telefonlarında akıcı mı? | `level_end`/`level_win` içindeki `fps_avg`, `slow_frame_pct` | fps_avg > 45, slow_frame_pct < %10 |
@@ -142,9 +142,10 @@ LIMIT 30
 | `screen_view` / `screen_time` | Ekran ya da pencere değişince | `screen`, `from`, `duration_sec`, `level` |
 | `level_start` | Bölüm yüklenince | `level`, `tier`, `grid`, `gaps`, `queue`, `attempt` |
 | `level_win` | Bavul kapanıp sonuç ekranı gelince | `time_sec` (aktif süre), `moves`, `stars`, `coins`, `first_clear`, `boosters_used`, `fps_avg` |
-| `level_fail` | Out of Space ekranı | `reason` (no_entry / full / lid_stuck), `time_sec`, `moves`, `queue_left` |
+| `level_fail` | Out of Space ya da Süre Doldu ekranı | `reason` (no_entry / full / lid_stuck / time), `time_sec`, `moves`, `queue_left`; süre dolunca `extra_time` (o ana kadar alınan ek süre sayısı) |
+| `time_extra` | Süre dolunca +30 sn alınınca | `source` (coins / ad), `price`, `level`, `n` (bölümde kaçıncı ek süre) |
 | `level_end` | Bölüm kazanılmadan bitince | `outcome` (restart / quit / abandon / switch) + `level_win` ile aynı istatistikler |
-| `booster_use` | Geri Al, Vakum, Silkele kullanılınca | `kind`, `source` |
+| `booster_use` | Geri Al, Vakum, Zaman Dondur kullanılınca | `kind` (undo / vac / freeze), `source` |
 | `booster_offer` / `booster_buy` | Hak bitince açılan pencere / satın alma | `kind`, `can_afford`, `price`, `where` |
 | `move_rejected` | Turuncu uyarı gösterilince | `reason` (uyarı metni), `level` |
 | `tutorial_step` | El ipucu adımı ilk kez başarılınca | `kind` (gate, slide, axis, towel, lid), `time_sec` |
@@ -162,3 +163,4 @@ Tüm olaylarda ortak alanlar: `release`, `platform`, `tester`, `screen_w`, `scre
 - Kod: `src/analytics.js` (`window.PJA` ve `trackEvent`). Yapılandırma: `src/analytics.config.json`. Proje anahtarı (`phc_…`) yalnızca veri yazar; herkese açık olması normaldir.
 - Yapılandırma yalnızca web build'ine girer. `--target app` (iOS) build'inde hiçbir veri dışarı gönderilmez; olaylar cihazda kalır (`PJA.events()`). Uygulamada analitik açılacaksa önce `IOS_MAGAZA_PLANI.md` Adım 3'teki gizlilik ve izin adımları yapılmalı.
 - `level_*.time_sec` aktif oyun süresidir: duraklatma, pencereler ve arka planda geçen süre sayılmaz. Sonuç ekranındaki saatin karşılığı `clock_sec`'tir.
+- `level_win` ayrıca süre limitini bildirir: `time_limit` (ek süreler dahil, sn), `time_left` (kalan sn), `extra_time` (alınan ek süre sayısı). Süreleri ayarlamak için en iyi sinyal: bölüm başına `level_fail` reason `time` oranı ve kazananların `time_left` dağılımı.

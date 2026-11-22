@@ -16,12 +16,13 @@ Son güncelleme: 13 Kasım 2026. Reklam kodu hazır ve test modunda çalışıyo
 | Reklam ayarı | `src/ads.config.json` (depoda, test modu) ve `src/ads.config.local.json` (git'te yok, gerçek kimlikler) |
 | iOS | `ios/App/App/Info.plist`, `ios/AdMob.xcconfig`, `ios/AdMob.local.xcconfig` (git'te yok) |
 
-Reklamın göründüğü üç yer:
+Reklamın göründüğü dört yer:
 
 | Yer | `placement` | Koşul |
 | --- | --- | --- |
-| Booster satın alma kartı: "Reklam izle: +1 {booster}" | `booster_undo`, `booster_vac`, `booster_shake` | Booster hakkı bitmiş **ve** jeton yetmiyor |
+| Booster satın alma kartı: "Reklam izle: +1 {booster}" | `booster_undo`, `booster_vac`, `booster_freeze` | Booster hakkı bitmiş **ve** jeton yetmiyor |
 | Out of Space kartı: "Reklam izle: son hamleyi geri al" | `fail_undo` | Geri alma hakkı kalmamış, bölüm denemesi başına bir kez |
+| Süre Doldu kartı: "Reklam izle: +30 sn" | `time_extra` | Süre bitmiş, bölüm denemesi başına bir kez (jetonla +30 sn her zaman açık) |
 | Geçiş reklamı | `level_end` | Sonuç ekranı geçildikten sonra, sonraki ekrandan önce |
 
 ## 2. Kimlikler: test ve gerçek
@@ -122,7 +123,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project ios
 - [x] Ödül reklam kapanana kadar yazılmıyor: "Ödül verildi" kartında bir saatten uzun açık bırakılan reklamda kayıt değişmedi, kapanınca tam bir kez yazıldı
 - [x] Reklam kapandıktan sonra yenisi kendiliğinden yükleniyor
 - [x] Uygulama kapatılıp açılınca ilerleme, jeton, yedekler ve reklam sayacı korunuyor
-- [x] "Önce tahta, sonra stok": vakumlanacak büyük eşya kalmayınca Vakum teklif açmıyor; bir şey oynatmayan Silkele hak harcamıyor
+- [x] "Önce tahta, sonra stok": vakumlanacak büyük eşya kalmayınca Vakum teklif açmıyor; ilk hamleden önce ya da süre zaten donmuşken Zaman Dondur hak harcamıyor
 - [x] **Temiz kurulumda** (13 Kasım) sıra yine doğru: açıklama ekranı → takip izni penceresi (bizim Türkçe metnimizle) → SDK → iki reklamın yüklenmesi. İzni UMP sorduğu için oyun ikinci kez sormuyor
 - [x] **Geçiş reklamı** (13 Kasım): 6. bölüm dokunuşlarla oynanıp kazanıldı. Reklam bölüm boyunca ve kazanma anında açılmadı; sonuç ekranı geçilince açıldı, sayaç sıfırlandı (`since: 0`, `inters: 1`), kapanınca oyun ana ekrana döndü ve yeni geçiş reklamı kendiliğinden yüklendi
 

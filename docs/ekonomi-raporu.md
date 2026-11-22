@@ -20,9 +20,9 @@
 | Tekrar | Yalnızca yeni kazanılan yıldız başına 5 | `payLevel` |
 | Yıldız sandığı | Her 15 yıldızda 60 jeton + sırayla 1 booster; yalnızca 1–100. bölümlerin yıldızları sayılır | `payChest`, `totalStars` |
 | Ödüllü reklam | Reklam başına 1 booster, günde en çok 10 | `src/ads.js` |
-| Bölümün bedava hakkı | Faz 1–3: 5 Geri Al / 2 Vakum / 2 Silkele · Faz 4: 4 / 2 / 2 · Faz 5 ve sonsuz: 4 / 1 / 2 | `designLevel` → `boosters` |
+| Bölümün bedava hakkı | Faz 1–3: 5 Geri Al / 2 Vakum · Faz 4: 4 / 2 · Faz 5 ve sonsuz: 4 / 1 · Zaman Dondur her bölümde 1 | `designLevel` → `boosters`, Zaman Dondur: `BOOSTERS.freeze` |
 
-Tek gider booster: Geri Al 30, Silkele 50, Vakum 60.
+Giderler: booster (Geri Al 30, Zaman Dondur 50, Vakum 60) ve süre dolunca +30 sn (60 jeton, `PRICES.time`). Zaman Dondur kaldırılan Silkele'nin yerini ve fiyatını aldı.
 
 ## 2. Sayılarla
 
@@ -44,7 +44,7 @@ Tek gider booster: Geri Al 30, Silkele 50, Vakum 60.
 
 100 bölümde bedava haklar 34.900 jetonluk booster eder. Aynı sürede en fazla 3.750 jeton ve sandıklardan 930 jetonluk booster kazanılır. Yani **oyuncunun eline geçen boosterın %9,5'i jetonla alınabilir kısım.**
 
-**Satın alma gücü:** 3 yıldızlı bir ilk bitirme (25 jeton) 0,83 Geri Al, 0,50 Silkele ya da 0,42 Vakum alır. Tek bir Geri Al 1,2–2 bölümün, bir Vakum 2,4–4 bölümün ödülüdür.
+**Satın alma gücü:** 3 yıldızlı bir ilk bitirme (25 jeton) 0,83 Geri Al, 0,50 Zaman Dondur ya da 0,42 Vakum alır. Tek bir Geri Al 1,2–2 bölümün, bir Vakum 2,4–4 bölümün ödülüdür.
 
 ## 3. Bulgular
 
@@ -67,8 +67,8 @@ Geri alma hakkı bitince iki seçenek yan yana duruyor: "Reklam izle" (bedava) v
 ### 3.5 Üçüncü yıldızın eşiği bölümden bölüme tutarsız
 Hamle hedefi `ceil(referans çözüm adımı × 1,1) + 1`. Referans çözüm bazı bölümlerde gereğinden çok uzun: 89. bölümde 192 adım (hedef 213 hamle), 55'te 81, 99'da 67. Bu bölümlerde üçüncü yıldız bedava; komşularında ise sıkı. Yıldız jeton ve sandık demek olduğu için bu ekonomiye de yansıyor.
 
-### 3.6 Vakum ve Silkele'nin gizli bedeli
-İkinci yıldız "Vakum ve Silkele kullanma". Kullanan oyuncu 5 jeton ve sandığın 1/15'ini kaybediyor (toplamda yaklaşık 9–13 jeton değerinde). Bedava hakla birlikte düşünüldüğünde makul bir fren; değiştirmeyi önermiyorum.
+### 3.6 Vakum ve Zaman Dondur'un gizli bedeli
+İkinci yıldız "Vakum ve Zaman Dondur kullanma". Kullanan oyuncu 5 jeton ve sandığın 1/15'ini kaybediyor (toplamda yaklaşık 9–13 jeton değerinde). Bedava hakla birlikte düşünüldüğünde makul bir fren; değiştirmeyi önermiyorum.
 
 ### 3.7 Doküman sapması
 README hak sayılarını "Faz 4'te 4/1/2, Faz 5'te 3/1/1" diye yazıyor. Kod Faz 4'te 4/2/2, Faz 5'te 4/1/2 veriyor. Hangisi doğruysa diğeri düzeltilmeli; Faz 5'te README'yi koda göre güncelleyeceğim, sen aksini söylemezsen.

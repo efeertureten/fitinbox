@@ -72,7 +72,7 @@ npm test
 
 **Gerçek iPhone'da (Adım 2 kabulü, simülatör titreşmez):**
 - [ ] Farklı şiddetlerde titreşim hissediliyor; bavul kapanışında `SUCCESS`
-- [ ] Silkele ve havlu sıkıştırma `WARNING` veriyor (dizi kullandıkları için plan gereği). İkisi de olumlu hamle; kötü hissettirirse değiştir
+- [ ] Havlu sıkıştırma ve süre dolması `WARNING` veriyor (dizi kullandıkları için plan gereği). Zaman Dondur `MEDIUM`, son 3 saniyenin tıkları `LIGHT`; kötü hissettirirse değiştir
 - [ ] Titreşim ya da Ses kapalıyken titreşim yok
 - [ ] Uygulama görev yöneticisinden kapatılıp açılınca ilerleme korunuyor
 - [ ] Oynarken arka plana atınca ses kesiliyor, dönüşte duraklama ekranı geliyor
@@ -149,7 +149,7 @@ npm test
   - `src/hud-icons.js`, `src/home-icons.js`: HUD ve ana ekran ikonları (`window.Q7`, `window.Q8`).
   - `src/game.js`: oyun, arayüz, ses, kayıt.
   - `src/analytics.js` (`window.PJA`, `trackEvent`), `src/native.js` (`window.Native`), `src/ads.js` (`window.Ads`), `src/iap.js` (`window.IAP`): bu sırayla, `game.js`'ten önce.
-- **İlgili fonksiyonlar (`src/game.js`):** `loadLevel`, `winSequence`, `openFail`, `renderFail`, `closeFail`, `offerBoost(k)`, `renderBuy`, `watchAd`, `doUndo`, `doShake`, `tryVacuum`, `leaveResult`, `haptic` (const), `toast`, `persist`, `sfx`. Booster anahtarları: `undo`, `vac`, `shake`. Fail ekranı: `#failOv` (`#fAd`, `#fUndo`, `#fRestart`, `#fClose`). Satın alma ekranı: `#buyOv` (`#buyOk`, `#buyAd`). Market: `#shopList`, `#iapList`, `#iapRestore`.
+- **İlgili fonksiyonlar (`src/game.js`):** `loadLevel`, `winSequence`, `openFail`, `renderFail`, `closeFail`, `offerBoost(k)`, `renderBuy`, `watchAd`, `doUndo`, `freezeTime`, `tryVacuum`, `timeUp`, `buyTime`, `leaveResult`, `haptic` (const), `toast`, `persist`, `sfx`. Booster anahtarları: `undo`, `vac`, `freeze`. Fail ekranı: `#failOv` (`#fAd`, `#fUndo`, `#fRestart`, `#fClose`). Süre doldu ekranı: `#timeOv` (`#tAd`, `#tBuy`, `#tRestart`). Satın alma ekranı: `#buyOv` (`#buyOk`, `#buyAd`). Market: `#shopList`, `#iapList`, `#iapRestore`.
 - **Ekonomi (`src/game.js`, `ECONOMY` bölümü):** Jeton ve booster yalnızca burada değişir: `transact` (işlem kilidi), `canUse`, `stockOf`, `armBooster`, `useBooster`, `buyBoost`, `grantBoost`, `payChest`, `payLevel`, `grantPurchase`, `resetSave`. Eski `useBoost` yok. Yeni bir jeton ya da booster kaynağı eklenecekse buraya eklenir.
 - **Kayıt anahtarları (localStorage + Preferences):** `pj-save-v1` (ana kayıt), `pj-save-checksum` (özeti), `pj-ads` (günlük reklam sayacı ve geçiş reklamı aralığı), `pj-iap` (Reklamsız oyna ve teslim bekleyen satın almalar), `pj-iap-test-account` (yalnızca test mağazası), `pj-level`, `pj-muted`, `pj-haptics`, `pj-seen-help`, `pj-tut-*`; web playtest'i için `pj-tester`, `pj-analytics-seen`, `pj-analytics-off`. Tam tablo README'de.
 - **Dış bağımlılıklar:** CDN'den three.js r128 ve GSAP 3.12.5; Google Fonts'tan Bungee, Fredoka 500/600/700, DM Mono 500.
