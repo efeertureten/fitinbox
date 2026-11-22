@@ -19,6 +19,8 @@ Oynamak için `index.html` dosyasını tarayıcıda açman yeterli (Three.js r12
 
 Bavuldaki ve bantlardaki eşyalar bu tasarımlara göre Three.js'te modellenir; yardım ekranında tasarımların kendisi (arka planı silinmiş haliyle) gösterilir.
 
+**Görsel katalog:** Oyundaki bütün görseller (ikonlar, eşya çizimleri, kodla çizilen 3D eşyalar, ana sayfa resmi, splash, uygulama ikonu ve ekranlar) isimleri, nerede göründükleri ve değiştirilecekleri yerle birlikte [`assets/KATALOG.md`](assets/KATALOG.md) ve `assets/katalog.html`'de. Dosyalar `assets/ui`, `assets/3d`, `assets/art` ve `assets/screens` altında; bunlar bakmak ve yerine yenisini hazırlamak için birer kopyadır, oyun onları okumaz. `node tools/build.js --target app && node tools/export_assets.js` hepsini yeniden üretir.
+
 ### Kontroller
 
 - **Bantlar:** Bavulun dışında, eşya getiren her kenarda (üst, sağ, alt, sol) krem-altın kasalı bir bant var. Bant duvardaki kapı açıklığının tam arkasında durur ve o açıklık kadar geniştir; açıklığın iki yanında altın direkler, içinden bavula uzanan kısa bir mor şerit var. Bandın üstündeki mavi rozet o bantta kaç eşya kaldığını gösterir; sadece öndeki eşya alınabilir. Boşalan bant soluklaşır.
