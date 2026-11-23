@@ -31,7 +31,8 @@ import toy_kit as K  # noqa: E402
 
 # body: a pillow on the 92 % footprint (values for the 0.5 tall body, scaled with height)
 BODY_H = 0.5
-BEVEL = 0.20             # bevel width as a share of the body height (15-22 %)
+BEVEL = 0.24             # top and bottom edge rounding as a share of the body height
+CORNER = 0.16            # rounding of the four upright corners (seen from above: a rounded rectangle)
 BEVEL_SEG = 5
 PUFF_TOP = 0.045         # dome rise in the middle of the top face
 PUFF_WAIST = 0.018       # top and bottom rims pulled in; mid-height stays on the 92 % line
@@ -41,7 +42,7 @@ STUD_R, STUD_H = 0.13, 0.095
 STUD_ARC = 0.055         # the top is a quarter ellipse starting this far below the stud height...
 STUD_DOME = 0.0126       # ...and ending this far above it, so the top bulges like a gum drop
 STUD_FLARE = 0.022       # fillet onto the body
-STUD_SINK = 0.03         # the fillet's foot sits this deep in the body, so it never floats over the curve
+STUD_SINK = 0.04         # the fillet's foot sits this deep in the body, so it never floats over the curve
 PITCH = K.FILL / 2       # two studs per cell each way, spread over the 92 % body
 STUD_SIDES = {4: 14, 8: 12, 12: 12, 16: 10, 24: 10}   # by stud count, to stay in the budget
 
@@ -124,12 +125,15 @@ def _segments(length):
     return 4 if length < 2 else 6
 
 
-def pillow(W, D, h, top=PUFF_TOP, waist=PUFF_WAIST, plan=PUFF_PLAN):
+def pillow(W, D, h, top=PUFF_TOP, waist=PUFF_WAIST, plan=PUFF_PLAN, edge=1.0):
     """W x D x h box (bottom at z = 0) with a quad grid on the top and sides, puffed up: the top
     domes by `top`, the top and bottom rims pull in by `waist` and the corners by `plan`. The
-    middle of every side stays on the W x D line, so the footprint is exact. Flat n-gon bottom."""
+    middle of every side stays on the W x D line, so the footprint is exact. Flat n-gon bottom.
+    Bevel weights: 1 on the four upright corners, `edge` on the top and bottom rims (use it with a
+    WEIGHT bevel whose width is the corner rounding)."""
     nx, ny, nz = _segments(W), _segments(D), 2
     bm = bmesh.new()
+    layer = bm.edges.layers.float.new("bevel_weight_edge")   # first: a new layer drops old references
     V = {}
 
     def v(i, j, k):
@@ -155,6 +159,13 @@ def pillow(W, D, h, top=PUFF_TOP, waist=PUFF_WAIST, plan=PUFF_PLAN):
     ring = ([v(i, 0, 0) for i in range(nx)] + [v(nx, j, 0) for j in range(ny)] +
             [v(i, ny, 0) for i in range(nx, 0, -1)] + [v(0, j, 0) for j in range(ny, 0, -1)])
     bm.faces.new(list(reversed(ring)))
+    key = {vert: ijk for ijk, vert in V.items()}
+    for e in bm.edges:
+        (i1, j1, k1), (i2, j2, k2) = key[e.verts[0]], key[e.verts[1]]
+        if i1 == i2 in (0, nx) and j1 == j2 in (0, ny):
+            e[layer] = 1.0                                     # upright corner
+        elif k1 == k2 == 0 or (k1 == k2 == nz and (i1 == i2 in (0, nx) or j1 == j2 in (0, ny))):
+            e[layer] = edge                                    # bottom or top rim
     bm.normal_update()
     return bm
 
@@ -204,17 +215,18 @@ def build(name, clean=True, studio=True):
 
     if shape == "brick":
         h = spec.get("height", BODY_H)
-        K.add_part(root, coll, "body", pillow(W, D, h), mat, BEVEL * h, seg=BEVEL_SEG, profile=0.5)
+        K.add_part(root, coll, "body", pillow(W, D, h, edge=BEVEL * h / CORNER), mat, CORNER,
+                   seg=BEVEL_SEG, limit="WEIGHT", profile=0.5)
         studs, top = studs_on_top(cells, W, D, h, PUFF_TOP)
         K.add_part(root, coll, "studs", studs, mat)
     elif shape == "bin":
         # open-top brick box: a fat round rim and four big jelly studs on the floor inside
         h, rim, floor = BODY_H, 0.17, 0.14
-        frame, fo, fi = K.frame(W, D, 0.2, W - 2 * rim, D - 2 * rim, 0.09, 0.0, h, seg=4)
+        frame, fo, fi = K.frame(W, D, 0.27, W - 2 * rim, D - 2 * rim, 0.12, 0.0, h, seg=5)
         K.set_bevel_weight(frame, K.loop_at(fo, h), 1.0)
         K.set_bevel_weight(frame, K.loop_at(fi, h), 0.8)
         K.set_bevel_weight(frame, K.loop_at(fo, 0.0), 0.6)
-        K.add_part(root, coll, "rim", frame, mat, 0.075, seg=BEVEL_SEG, limit="WEIGHT", profile=0.5)
+        K.add_part(root, coll, "rim", frame, mat, 0.085, seg=BEVEL_SEG, limit="WEIGHT", profile=0.5)
         K.add_part(root, coll, "floor", K.prism(K.rounded_rect(W - 2 * rim + 0.02, D - 2 * rim + 0.02, 0.1, seg=3), 0.01, floor), mat)
         q = (W - 2 * rim) / 4
         pieces = [stud(sx * q, sy * q, floor, 16, r=0.17)[0] for sx in (-1, 1) for sy in (-1, 1)]
@@ -223,8 +235,8 @@ def build(name, clean=True, studio=True):
     else:  # plate: the clear lid, a thin puffy studded tile
         h = 0.14
         k = h / BODY_H
-        K.add_part(root, coll, "plate", pillow(W, D, h, top=0.02, waist=PUFF_WAIST * k), mat, BEVEL * h,
-                   seg=BEVEL_SEG, profile=0.5)
+        K.add_part(root, coll, "plate", pillow(W, D, h, top=0.02, waist=PUFF_WAIST * k, edge=BEVEL * h / CORNER),
+                   mat, CORNER, seg=BEVEL_SEG, limit="WEIGHT", profile=0.5)
         studs, top = studs_on_top(cells, W, D, h, 0.02, sink=0.012)
         K.add_part(root, coll, "studs", studs, mat)
 
