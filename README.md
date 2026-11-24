@@ -64,8 +64,8 @@ Hepsini Blender 5.3 ile yeniden üretmek için (ölçü, pivot ve üçgen kontro
 | lid | şeffaf plaka | 2.534 |
 | divider | siyah | 1.414 |
 
-- **Gövde:** Üstü hafif kubbeli, yanları ortada şişen bir yastık. Yanların ortası tam %92 çizgisinde, üst ve alt kenarlar 0.018, köşeler 0.02 içeride. Dört dik köşe 0.16 yarıçapla yuvarlanıyor (üstten bakınca yuvarlak köşeli dikdörtgen). Üst ve alt kenarlarda gövde yüksekliğinin %24'ü kadar pah var. İkisi de 5 segmentli, profil 0.5, clamp overlap açık. Kubbe 0.045 yükseliyor.
-- **Çıkıntılar:** Her kareye 2×2 düşüyor. Dibi gövdeye yumuşak bir kavisle bağlanıyor, tepesi çeyrek elips biçiminde kubbeli. Her kıvrım 35°'nin altında kaldığı için gölgede halka izi oluşmuyor.
+- **Gövde:** Üstü hafif kubbeli, yanları ortada şişen bir yastık. Yanların ortası tam %92 çizgisinde, üst ve alt kenarlar 0.018, köşeler 0.02 içeride. Dört dik köşe 0.20 yarıçapla yuvarlanıyor (üstten bakınca yuvarlak köşeli dikdörtgen). Üst ve alt kenarlarda gövde yüksekliğinin %24'ü kadar pah var. İkisi de 5 segmentli, profil 0.5, clamp overlap açık. Kubbe 0.045 yükseliyor.
+- **Çıkıntılar:** Her kareye 2×2 düşüyor. Dibi gövdeye yumuşak bir kavisle bağlanıyor ve 0.055 gömülü (yuvarlak kenarda havada kalmasın diye), tepesi çeyrek elips biçiminde kubbeli. Her kıvrım 35°'nin altında kaldığı için gölgede halka izi oluşmuyor.
 - **Malzeme:** Bu set için oyuncak setinin malzeme kuralı yerine şu değerler geçerli:
   - roughness 0.15
   - coat 0.9, coat roughness 0.06, coat IOR 1.5

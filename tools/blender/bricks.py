@@ -32,7 +32,7 @@ import toy_kit as K  # noqa: E402
 # body: a pillow on the 92 % footprint (values for the 0.5 tall body, scaled with height)
 BODY_H = 0.5
 BEVEL = 0.24             # top and bottom edge rounding as a share of the body height
-CORNER = 0.16            # rounding of the four upright corners (seen from above: a rounded rectangle)
+CORNER = 0.20            # rounding of the four upright corners (seen from above: a rounded rectangle)
 BEVEL_SEG = 5
 PUFF_TOP = 0.045         # dome rise in the middle of the top face
 PUFF_WAIST = 0.018       # top and bottom rims pulled in; mid-height stays on the 92 % line
@@ -42,7 +42,7 @@ STUD_R, STUD_H = 0.13, 0.095
 STUD_ARC = 0.055         # the top is a quarter ellipse starting this far below the stud height...
 STUD_DOME = 0.0126       # ...and ending this far above it, so the top bulges like a gum drop
 STUD_FLARE = 0.022       # fillet onto the body
-STUD_SINK = 0.04         # the fillet's foot sits this deep in the body, so it never floats over the curve
+STUD_SINK = 0.055        # the fillet's foot sits this deep in the body, so it never floats over the curve
 PITCH = K.FILL / 2       # two studs per cell each way, spread over the 92 % body
 STUD_SIDES = {4: 14, 8: 12, 12: 12, 16: 10, 24: 10}   # by stud count, to stay in the budget
 
